@@ -34,7 +34,13 @@ docker compose up --build
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | İlk Admin hesabı (ilk girişte şifre değiştirilir) | En az 10 karakter, büyük/küçük harf ve rakam |
 
 İsteğe bağlı: `APP_PUBLIC_BASE_URL` (e-postalardaki bağlantıların adresi), `SMTP_*` (gerçek e-posta sunucusu; boşsa Mailpit),
-`REGISTRATION_EMAIL_DOMAIN` (öğrenci kaydını okul e-postasıyla sınırlar). Hepsi `.env.example` içinde açıklamalı.
+`REGISTRATION_EMAIL_DOMAIN` (öğrenci kaydını okul e-postasıyla sınırlar), `SCHOOL_REGISTRY_*` (okul öğrenci bilgi sistemi bağlantısı;
+şimdilik `Mock` = deneme verisi). Hepsi `.env.example` içinde açıklamalı.
+
+### Okul öğrenci bilgi sisteminden aktarım
+Öğrenciler okulun sisteminden web servisiyle aktarılır. Okulun API anahtarı ve belgeleri gelene kadar **deneme verisi** (29 kayıt:
+yeni, güncellenecek, hatalı, çakışan ve mezun örnekleri) kullanılır. Akış: `POST /api/v1/imports/school-registry` → önizleme arka planda
+hazırlanır → satırlar incelenir → `POST /api/v1/imports/{id}/commit` → arka planda uygulanır, yeni öğrencilere davet e-postası gider.
 
 > ⚠️ `ENCRYPTION_KEY` kaybolursa şifreli alanlar bir daha okunamaz. Canlı ortamın anahtarını güvenli bir yerde yedekleyin.
 
@@ -62,7 +68,10 @@ Ayrıntılı ve denenebilir liste için `/api/docs` sayfasına bakın.
 | Öğrencinin kendisi | `GET me/student`, `PUT me/student/contact`, `PUT me/student/registration`, `POST me/student/resubmit`, `GET me/student/advisor` | Öğrenci |
 | Danışmanın kendisi | `GET/PUT me/advisor` | Danışman |
 | Öğrenciler | `GET students`, `GET students/{id}` | Admin, Okul Yetkilisi, Danışman (yalnızca kendi öğrencileri) |
-| Öğrenci yönetimi | `POST students`, `PUT students/{id}`, `POST students/{id}/approve`, `reject`, `PUT students/{id}/academic-status`, `PUT students/{id}/advisor`, `GET students/{id}/advisor-history` | Admin, Okul Yetkilisi |
+| Öğrenci yönetimi | `POST students`, `PUT students/{id}`, `POST students/{id}/approve`, `reject`, `PUT students/{id}/academic-status`, `PUT students/{id}/advisor`, `GET students/{id}/advisor-history`, `GET students/{id}/registry-match` | Admin, Okul Yetkilisi |
+| Dışa aktarma | `GET students/export?format=xlsx` veya `pdf` (listeyle aynı filtreler) | Admin, Okul Yetkilisi, Danışman (yalnızca kendi öğrencileri) |
+| Danışman notları | `GET/POST students/{id}/notes`, `PUT/DELETE students/{id}/notes/{noteId}` | Yalnızca öğrencinin şu anki danışmanı |
+| Okul sisteminden aktarım | `POST imports/school-registry`, `GET imports`, `GET imports/{id}`, `GET imports/{id}/rows`, `POST imports/{id}/commit`, `cancel` | Admin, Okul Yetkilisi |
 | Danışmanlar | `GET advisors`, `GET advisors/{id}` · `POST advisors`, `PUT advisors/{id}` | Admin + Okul Yetkilisi · yalnızca Admin |
 | Kullanıcılar | `GET users`, `POST users`, `POST users/{id}/deactivate`, `activate`, `password-reset` | Admin |
 | Fakülte / bölüm | `POST faculties`, `PUT faculties/{id}`, `POST departments`, `PUT departments/{id}` | Admin |

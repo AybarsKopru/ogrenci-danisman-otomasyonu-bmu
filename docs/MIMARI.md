@@ -81,20 +81,45 @@ Api katmanı bunları HTTP yanıtına çevirir.
   ("celik" → "Çelik") ve trigram indeksiyle hızlıdır
 - Silme yok: hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
 
-## 7. E-posta
+## 7. Danışman notları
+- Erişim: yalnızca öğrencinin **şu anki** danışmanı (her istekte veritabanından kontrol). Admin, Okul Yetkilisi ve öğrenci not içeriğini göremez
+- Öğrenci aktarılınca notlar öğrenciyle birlikte yeni danışmana geçer; eski danışman artık hiçbirini göremez
+- Notu yalnızca **yazan** danışman (o öğrencinin danışmanıyken) düzenler/siler; yeni danışman eski notları yalnızca okur
+- Konu ve içerik şifreli; silme "silindi" işaretiyle yapılır (iz kalır)
+
+## 8. Okul öğrenci bilgi sistemi entegrasyonu
+- Tek arayüz: `ISchoolRegistryClient`. Şu an `MockSchoolRegistryClient` (deneme verisi); okulun API'si gelince HTTP uygulaması yazılır
+  ve `SchoolRegistry:Provider` ayarıyla seçilir. API anahtarı yalnızca `.env`'de (`SCHOOL_REGISTRY_API_KEY`)
+- Aktarım **önizle → onayla** akışıyla çalışır; uzun işler arka plan işleyicisinde yapılır, API hemen döner (202)
+- Her kayıt formlarla aynı kurallarla doğrulanır ve sınıflandırılır: yeni / güncelle / aynı / onay bekleyen kendi kaydı / çakışma / hatalı / yoksayılan
+- Okul sistemi kimlik ve okul bilgileri için **asıl kaynaktır**; iletişim ve veli bilgileri öğrencinindir, aktarımda üzerine yazılmaz.
+  Okuldan telefon/veli gelmezse kayıt yine açılır ve "iletişim bilgisi eksik" işaretlenir; öğrenci ilk girişte tamamlar
+- Onay anında her satır **yeniden kontrol edilir** (önizlemeden sonra veri değişmiş olabilir); her satır ayrı veritabanı işleminde uygulanır,
+  biri hata verirse diğerleri etkilenmez; işleyici yeniden başlarsa kaldığı yerden devam eder. Aynı aktarım tekrar çalıştırılabilir (zararsız)
+- Önizleme 60 dk içinde onaylanmazsa geçersiz olur. Aynı anda tek aktarım çalışır
+- KVKK: okuldan gelen ham veri (TC içerir) şifreli saklanır ve aktarım bitince/iptal edilince silinir
+
+## 9. Dışa aktarma (Excel / PDF)
+- Liste ile aynı görünürlük ve filtre kuralları (`StudentQueries`); danışman yalnızca kendi öğrencilerini indirir
+- Dosyaya TC ve veli bilgisi yazılmaz; arama terimi (TC olabilir) dosyadaki filtre açıklamasına yazılmaz
+- Her dosyada oluşturan kişi, tarih (Türkiye saati) ve KVKK uyarısı; Excel hücreleri metin olarak yazılır (formül enjeksiyonuna karşı)
+- Tek seferde en fazla 5000 satır (`Export:MaxRows`); fazlası için filtre istenir
+- QuestPDF Topluluk lisansı kullanılır (kâr amacı gütmeyen / yıllık geliri 1 milyon USD altı kurumlar için ücretsiz)
+
+## 10. E-posta
 - Transactional outbox: e-posta, iş işlemiyle **aynı veritabanı işleminde** kuyruğa yazılır. İşlem başarısızsa e-posta da gitmez;
   e-posta sunucusu çökerse işlem yine tamamlanır ve e-posta 1, 2, 4, 8... dk aralıklarla yeniden denenir
 - Arka plan servisi kuyruğu 5 sn'de bir işler; gönderilen e-postanın içeriği (bağlantı/token) silinir
 - Şablonlar kullanıcıdan gelen tüm değerleri HTML-encode eder (e-postaya zararlı bağlantı enjekte edilemez)
 
-## 8. Güvenlik başlıkları ve sınırlar
+## 11. Güvenlik başlıkları ve sınırlar
 - API: `Content-Security-Policy: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS (canlıda)
 - Frontend (nginx): sıkı CSP (yalnızca kendi sunucusundan script), `Permissions-Policy`
 - **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`)
 - Reverse proxy arkasında gerçek istemci IP'si `X-Forwarded-For` ile alınır; nginx istemcinin gönderdiği değeri ezer (sahtelenemez)
 - Uygulama açılışta zorunlu ayarları doğrular; eksik/zayıf anahtarla hiç başlamaz
 
-## 9. Kalite güvencesi
+## 12. Kalite güvencesi
 - `TreatWarningsAsErrors` + .NET kod analizörleri: uyarı bırakılmaz
 - Merkezi paket yönetimi (`Directory.Packages.props`) + kilit dosyaları; bilinen açığı olan paket derlemeyi durdurur (NuGetAudit)
 - Testler gerçek PostgreSQL üzerinde (Testcontainers); her kritik kural (özellikle yetki sınırları) testle korunur
