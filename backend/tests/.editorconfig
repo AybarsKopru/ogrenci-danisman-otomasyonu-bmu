@@ -1,0 +1,3 @@
+[*.cs]
+# Test isimlerinde Metot_Durum_Sonuç biçimi için alt çizgiye izin ver
+dotnet_diagnostic.CA1707.severity = none
