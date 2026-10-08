@@ -1,6 +1,46 @@
 namespace StudentAdvisory.Domain.Entities;
 
-/// <summary>Sistemdeki bir değişikliğin kaydı. Yalnızca eklenir; güncellenmez ve silinmez.</summary>
+public enum AuditCategory
+{
+    /// <summary>Bir kaydın oluşturulması, değiştirilmesi veya silinmesi (otomatik).</summary>
+    DataChange,
+
+    /// <summary>Giriş, başarısız giriş, kilitlenme, şifre işlemleri.</summary>
+    Security,
+
+    /// <summary>Kişisel verinin görüntülenmesi veya dışa aktarılması.</summary>
+    DataAccess,
+}
+
+/// <summary>Log kayıtlarındaki işlem adları (filtrelemede kullanılır; arayüzde Türkçe karşılıkları gösterilir).</summary>
+public static class AuditActions
+{
+    public const string Created = "Created";
+    public const string Updated = "Updated";
+    public const string Deleted = "Deleted";
+
+    public const string LoginSucceeded = "LoginSucceeded";
+    public const string LoginFailed = "LoginFailed";
+    public const string LockedOut = "LockedOut";
+    public const string Logout = "Logout";
+    public const string PasswordChanged = "PasswordChanged";
+    public const string PasswordChangeFailed = "PasswordChangeFailed";
+    public const string PasswordResetRequested = "PasswordResetRequested";
+    public const string PasswordReset = "PasswordReset";
+    public const string EmailConfirmed = "EmailConfirmed";
+    public const string InvitationAccepted = "InvitationAccepted";
+    public const string SessionTheftSuspected = "SessionTheftSuspected";
+
+    public const string StudentViewed = "StudentViewed";
+    public const string NotesViewed = "NotesViewed";
+    public const string StudentsExported = "StudentsExported";
+    public const string RegistryRecordViewed = "RegistryRecordViewed";
+}
+
+/// <summary>
+/// Sistemdeki bir olayın değiştirilemez kaydı: kim, ne zaman, hangi kayıtta, ne yaptı, eski/yeni değerler, IP.
+/// Veritabanı seviyesinde güncellenmesi ve silinmesi engellenmiştir.
+/// </summary>
 public sealed class AuditLog
 {
     private AuditLog()
@@ -8,40 +48,62 @@ public sealed class AuditLog
     }
 
     public AuditLog(
-        Guid? userId,
+        AuditCategory category,
         string action,
         string tableName,
         string recordId,
+        Guid? userId,
+        Guid? subjectStudentId,
         string? oldValues,
         string? newValues,
         string? ipAddress,
+        string? traceId,
         DateTimeOffset timestamp)
     {
-        UserId = userId;
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        Category = category;
         Action = action;
         TableName = tableName;
-        RecordId = recordId;
+        RecordId = recordId ?? string.Empty;
+        UserId = userId;
+        SubjectStudentId = subjectStudentId;
         OldValues = oldValues;
         NewValues = newValues;
         IpAddress = ipAddress;
+        TraceId = traceId;
         Timestamp = timestamp;
     }
 
     public long Id { get; private set; }
 
-    /// <summary>İşlemi yapan kullanıcı (sistem işlemlerinde boş).</summary>
-    public Guid? UserId { get; private set; }
+    public AuditCategory Category { get; private set; }
 
     public string Action { get; private set; } = null!;
+
+    /// <summary>İlgili tablo (ör. "Students") veya olay alanı (ör. "Auth").</summary>
     public string TableName { get; private set; } = null!;
+
     public string RecordId { get; private set; } = null!;
 
-    /// <summary>Eski değerler (JSON).</summary>
+    /// <summary>İşlemi yapan kullanıcı (sistem işlemlerinde ve tanınmayan giriş denemelerinde boş).</summary>
+    public Guid? UserId { get; private set; }
+
+    /// <summary>
+    /// Olayın ilgili olduğu öğrenci. KVKK kapsamında "verilerime kim erişti / kim değiştirdi" sorusu bu alanla yanıtlanır.
+    /// </summary>
+    public Guid? SubjectStudentId { get; private set; }
+
+    /// <summary>Eski değerler (JSON). Şifreli alanlar maskelenir veya hiç yazılmaz.</summary>
     public string? OldValues { get; private set; }
 
-    /// <summary>Yeni değerler (JSON).</summary>
+    /// <summary>Yeni değerler / olay ayrıntıları (JSON).</summary>
     public string? NewValues { get; private set; }
 
     public string? IpAddress { get; private set; }
+
+    /// <summary>İsteğin takip numarası; uygulama loglarındaki ve hata yanıtlarındaki traceId ile aynıdır.</summary>
+    public string? TraceId { get; private set; }
+
     public DateTimeOffset Timestamp { get; private set; }
 }

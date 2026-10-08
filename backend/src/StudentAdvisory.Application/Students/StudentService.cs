@@ -19,6 +19,7 @@ public sealed class StudentService(
     IAccountNotifier notifier,
     INationalIdIndex nationalIdIndex,
     AssignmentService assignments,
+    IAuditLog auditLog,
     TimeProvider timeProvider)
 {
     public async Task<Result<PagedResult<StudentListItemDto>>> ListAsync(StudentListQuery query, CancellationToken cancellationToken)
@@ -57,6 +58,7 @@ public sealed class StudentService(
         return page.Map(row => row.ToDto());
     }
 
+    /// <summary>Öğrenci detayı. Her görüntüleme log'a yazılır (KVKK: kişisel veriye kim, ne zaman erişti).</summary>
     public async Task<Result<StudentDetailDto>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var accessError = await CheckReadAccessAsync(id, cancellationToken);
@@ -65,6 +67,26 @@ public sealed class StudentService(
             return accessError;
         }
 
+        var result = await LoadDetailAsync(id, cancellationToken);
+        if (result.IsSuccess)
+        {
+            await auditLog.WriteAsync(
+                new AuditEvent(
+                    AuditCategory.DataAccess,
+                    AuditActions.StudentViewed,
+                    "Students",
+                    id.ToString(),
+                    id,
+                    new { nationalIdShown = !result.Value.Personal.NationalIdMasked }),
+                cancellationToken);
+        }
+
+        return result;
+    }
+
+    /// <summary>Detayı yetki kontrolü ve log olmadan yükler (yalnızca bu servisin kendi işlemlerinden sonra).</summary>
+    private async Task<Result<StudentDetailDto>> LoadDetailAsync(Guid id, CancellationToken cancellationToken)
+    {
         var student = await db.Students.AsNoTracking().WithDetails().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (student is null)
         {
@@ -127,7 +149,7 @@ public sealed class StudentService(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return await GetAsync(student.Id, cancellationToken);
+        return await LoadDetailAsync(student.Id, cancellationToken);
     }
 
     public async Task<Result<StudentDetailDto>> UpdateAsync(Guid id, UpdateStudentRequest request, CancellationToken cancellationToken)
@@ -166,7 +188,7 @@ public sealed class StudentService(
         await identity.SetFullNameAsync(student.UserId, student.FullName, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await GetAsync(id, cancellationToken);
+        return await LoadDetailAsync(id, cancellationToken);
     }
 
     /// <summary>Öğrencinin kendi yaptığı kaydı onaylar; istenirse aynı anda danışman atar.</summary>
@@ -216,7 +238,7 @@ public sealed class StudentService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await GetAsync(id, cancellationToken);
+        return await LoadDetailAsync(id, cancellationToken);
     }
 
     public async Task<Result<StudentDetailDto>> RejectAsync(Guid id, RejectStudentRequest request, CancellationToken cancellationToken)
@@ -244,7 +266,7 @@ public sealed class StudentService(
         notifier.QueueRegistrationRejected(student.Email, student.FullName, reason);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await GetAsync(id, cancellationToken);
+        return await LoadDetailAsync(id, cancellationToken);
     }
 
     /// <summary>Akademik durum değişikliği. Mezun olan veya ayrılan öğrencinin danışman ataması sonlandırılır.</summary>
@@ -276,7 +298,7 @@ public sealed class StudentService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await GetAsync(id, cancellationToken);
+        return await LoadDetailAsync(id, cancellationToken);
     }
 
     private async Task<Error?> CheckReadAccessAsync(Guid studentId, CancellationToken cancellationToken)

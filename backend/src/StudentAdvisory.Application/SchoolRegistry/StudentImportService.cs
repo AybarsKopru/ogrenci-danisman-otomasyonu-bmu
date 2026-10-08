@@ -14,6 +14,7 @@ public sealed class StudentImportService(
     ICurrentUser currentUser,
     IIdentityService identity,
     ISchoolRegistryClient registry,
+    IAuditLog auditLog,
     TimeProvider timeProvider)
 {
     public const string RegistrySource = "SchoolRegistry";
@@ -160,6 +161,10 @@ public sealed class StudentImportService(
         {
             return ImportErrors.RegistryUnavailable(ex.Message);
         }
+
+        await auditLog.WriteAsync(
+            new AuditEvent(AuditCategory.DataAccess, AuditActions.RegistryRecordViewed, "Students", studentId.ToString(), studentId, new { found = record is not null }),
+            cancellationToken);
 
         if (record is null)
         {

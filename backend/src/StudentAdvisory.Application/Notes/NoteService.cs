@@ -10,7 +10,7 @@ namespace StudentAdvisory.Application.Notes;
 /// ŞU ANKİ danışmanı görür. Öğrenci aktarılınca notlar öğrenciyle birlikte yeni danışmana geçer; eski danışman
 /// artık göremez. Öğrenci, Admin ve Okul Yetkilisi not içeriğini göremez.
 /// </summary>
-public sealed class NoteService(IAppDbContext db, ICurrentUser currentUser, TimeProvider timeProvider)
+public sealed class NoteService(IAppDbContext db, ICurrentUser currentUser, IAuditLog auditLog, TimeProvider timeProvider)
 {
     public async Task<Result<PagedResult<NoteDto>>> ListAsync(Guid studentId, NoteListQuery query, CancellationToken cancellationToken)
     {
@@ -37,6 +37,10 @@ public sealed class NoteService(IAppDbContext db, ICurrentUser currentUser, Time
             .ThenByDescending(n => n.CreatedAt)
             .ToPagedResultAsync(query, cancellationToken);
 
+        // Not içeriği log'a yazılmaz; yalnızca kimin hangi öğrencinin notlarını okuduğu
+        await auditLog.WriteAsync(
+            new AuditEvent(AuditCategory.DataAccess, AuditActions.NotesViewed, "AdvisorNotes", studentId.ToString(), studentId, new { count = page.Items.Count }),
+            cancellationToken);
         return page.Map(note => ToDto(note, advisorId.Value));
     }
 

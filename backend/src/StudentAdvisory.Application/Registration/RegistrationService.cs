@@ -16,6 +16,7 @@ public sealed class RegistrationService(
     IAccountNotifier notifier,
     INationalIdIndex nationalIdIndex,
     IOptions<RegistrationOptions> options,
+    IAuditContext auditContext,
     TimeProvider timeProvider)
 {
     public async Task<Result<RegistrationResponse>> RegisterAsync(RegisterStudentRequest request, CancellationToken cancellationToken)
@@ -63,6 +64,7 @@ public sealed class RegistrationService(
             return account.Error!;
         }
 
+        auditContext.ActAs(account.Value);
         var student = Student.Register(
             account.Value,
             email,

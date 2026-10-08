@@ -11,6 +11,7 @@ using StudentAdvisory.Application.Exports;
 using StudentAdvisory.Application.Registration;
 using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Application.Users;
+using StudentAdvisory.Infrastructure.Auditing;
 using StudentAdvisory.Infrastructure.Authentication;
 using StudentAdvisory.Infrastructure.Email;
 using StudentAdvisory.Infrastructure.Exports;
@@ -39,6 +40,7 @@ public static class DependencyInjection
 
         services.AddSingleton<TimestampInterceptor>();
         services.AddSingleton<NationalIdIndexInterceptor>();
+        services.AddSingleton<AuditInterceptor>();
         services.AddDbContext<AppDbContext>((sp, options) =>
         {
             var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Default");
@@ -47,10 +49,15 @@ public static class DependencyInjection
                 throw new InvalidOperationException("ConnectionStrings:Default tanımlı değil.");
             }
 
+            // Sıra önemli: log yakalayıcı en sonda çalışır, böylece diğerlerinin doldurduğu son değerleri görür
             options.UseNpgsql(connectionString)
-                .AddInterceptors(sp.GetRequiredService<TimestampInterceptor>(), sp.GetRequiredService<NationalIdIndexInterceptor>());
+                .AddInterceptors(
+                    sp.GetRequiredService<TimestampInterceptor>(),
+                    sp.GetRequiredService<NationalIdIndexInterceptor>(),
+                    sp.GetRequiredService<AuditInterceptor>());
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<IAuditLog, AuditLogWriter>();
 
         // Davet / şifre sıfırlama bağlantılarını imzalayan anahtarlar veritabanında saklanır:
         // uygulama yeniden başlasa veya yeni sürüm yayınlansa da gönderilmiş bağlantılar geçerli kalır.

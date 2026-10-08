@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Domain.Common;
 using StudentAdvisory.Infrastructure.Persistence;
 
 namespace StudentAdvisory.Infrastructure.Identity;
 
-public sealed class IdentityService(UserManager<ApplicationUser> userManager, AppDbContext db) : IIdentityService
+public sealed class IdentityService(UserManager<ApplicationUser> userManager, AppDbContext db, TimeProvider timeProvider) : IIdentityService
 {
     public async Task<Result<Guid>> CreateUserAsync(NewUserAccount account, CancellationToken cancellationToken)
     {
@@ -64,6 +65,29 @@ public sealed class IdentityService(UserManager<ApplicationUser> userManager, Ap
     {
         var user = await db.Users.SingleAsync(u => u.Id == userId, cancellationToken);
         user.FullName = fullName;
+    }
+
+    public async Task<UserStatistics> GetStatisticsAsync(CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var users = db.Users.AsNoTracking();
+        var total = await users.CountAsync(cancellationToken);
+        var active = await users.CountAsync(u => u.IsActive, cancellationToken);
+        var pendingInvitation = await users.CountAsync(u => u.IsActive && u.PasswordHash == null, cancellationToken);
+        var lockedOut = await users.CountAsync(u => u.LockoutEnd != null && u.LockoutEnd > now, cancellationToken);
+        var byRole = await db.UserRoles.AsNoTracking()
+            .Join(db.Roles, ur => ur.RoleId, r => r.Id, (_, r) => r.Name!)
+            .GroupBy(name => name)
+            .Select(g => new { Role = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        return new UserStatistics(
+            total,
+            active,
+            total - active,
+            pendingInvitation,
+            lockedOut,
+            Roles.All.ToDictionary(role => role, role => byRole.Where(r => r.Role == role).Sum(r => r.Count)));
     }
 
     private static Error ToError(IdentityResult result)

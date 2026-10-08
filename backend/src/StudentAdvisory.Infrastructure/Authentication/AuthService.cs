@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StudentAdvisory.Application.Auth;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Domain.Entities;
 using StudentAdvisory.Infrastructure.Email;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
@@ -16,6 +17,8 @@ public sealed partial class AuthService(
     TokenService tokenService,
     SessionValidator sessions,
     IAccountNotifier notifier,
+    IAuditLog auditLog,
+    IAuditContext auditContext,
     IOptions<JwtOptions> jwtOptions,
     TimeProvider timeProvider,
     ILogger<AuthService> logger) : IAuthService
@@ -39,11 +42,14 @@ public sealed partial class AuthService(
             // Yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
             s_dummyPasswordHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Guid.NewGuid().ToString());
             userManager.PasswordHasher.VerifyHashedPassword(DummyUser, s_dummyPasswordHash, request.Password);
+            await LogSecurityAsync(AuditActions.LoginFailed, null, new { email = request.Email, reason = "unknown_email" }, cancellationToken);
             return AuthErrors.InvalidCredentials;
         }
 
+        auditContext.ActAs(user.Id);
         if (await userManager.IsLockedOutAsync(user))
         {
+            await LogSecurityAsync(AuditActions.LoginFailed, user.Id, new { reason = "locked_out" }, cancellationToken);
             return AuthErrors.LockedOut;
         }
 
@@ -51,17 +57,26 @@ public sealed partial class AuthService(
         {
             await userManager.AccessFailedAsync(user);
             LogLoginFailed(logger, user.Id);
-            return await userManager.IsLockedOutAsync(user) ? AuthErrors.LockedOut : AuthErrors.InvalidCredentials;
+            await LogSecurityAsync(AuditActions.LoginFailed, user.Id, new { reason = "wrong_password" }, cancellationToken);
+            if (await userManager.IsLockedOutAsync(user))
+            {
+                await LogSecurityAsync(AuditActions.LockedOut, user.Id, new { until = user.LockoutEnd }, cancellationToken);
+                return AuthErrors.LockedOut;
+            }
+
+            return AuthErrors.InvalidCredentials;
         }
 
         // Pasif hesap ve e-posta kontrolü şifre doğrulandıktan sonra: şifreyi bilmeyen biri hesap durumunu öğrenemez
         if (!user.IsActive)
         {
+            await LogSecurityAsync(AuditActions.LoginFailed, user.Id, new { reason = "inactive_account" }, cancellationToken);
             return AuthErrors.InvalidCredentials;
         }
 
         if (!user.EmailConfirmed)
         {
+            await LogSecurityAsync(AuditActions.LoginFailed, user.Id, new { reason = "email_not_confirmed" }, cancellationToken);
             return AuthErrors.EmailNotConfirmed;
         }
 
@@ -76,6 +91,7 @@ public sealed partial class AuthService(
             .ExecuteDeleteAsync(cancellationToken);
 
         LogLoginSucceeded(logger, user.Id);
+        RecordSecurity(AuditActions.LoginSucceeded, user.Id);
         return await IssueSessionAsync(user, cancellationToken);
     }
 
@@ -101,6 +117,7 @@ public sealed partial class AuthService(
             {
                 LogRefreshTokenReuse(logger, stored.UserId);
                 await db.RevokeAllRefreshTokensAsync(stored.UserId, now, cancellationToken);
+                await LogSecurityAsync(AuditActions.SessionTheftSuspected, stored.UserId, null, cancellationToken);
             }
 
             return AuthErrors.SessionExpired;
@@ -149,9 +166,19 @@ public sealed partial class AuthService(
 
         var tokenHash = TokenService.HashRefreshToken(refreshToken);
         var now = timeProvider.GetUtcNow();
+        var userId = await db.RefreshTokens
+            .Where(t => t.TokenHash == tokenHash && t.RevokedAt == null)
+            .Select(t => (Guid?)t.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (userId is null)
+        {
+            return;
+        }
+
         await db.RefreshTokens
             .Where(t => t.TokenHash == tokenHash && t.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+        await LogSecurityAsync(AuditActions.Logout, userId, null, cancellationToken);
     }
 
     public async Task<Result<AuthSession>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
@@ -173,6 +200,7 @@ public sealed partial class AuthService(
         if (!await userManager.CheckPasswordAsync(user, request.CurrentPassword))
         {
             await userManager.AccessFailedAsync(user);
+            await LogSecurityAsync(AuditActions.PasswordChangeFailed, user.Id, new { reason = "wrong_current_password" }, cancellationToken);
             return AuthErrors.InvalidCurrentPassword;
         }
 
@@ -190,6 +218,7 @@ public sealed partial class AuthService(
         await EndAllSessionsAsync(user.Id, cancellationToken);
 
         LogPasswordChanged(logger, user.Id);
+        RecordSecurity(AuditActions.PasswordChanged, user.Id);
         return await IssueSessionAsync(user, cancellationToken);
     }
 
@@ -211,10 +240,12 @@ public sealed partial class AuthService(
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is not { IsActive: true })
         {
+            await LogSecurityAsync(AuditActions.PasswordResetRequested, user?.Id, new { email = request.Email, sent = false }, cancellationToken);
             return;
         }
 
         await notifier.QueuePasswordResetAsync(user.Id, cancellationToken);
+        RecordSecurity(AuditActions.PasswordResetRequested, user.Id, new { sent = true });
         await db.SaveChangesAsync(cancellationToken);
         LogPasswordResetRequested(logger, user.Id);
     }
@@ -230,6 +261,7 @@ public sealed partial class AuthService(
             return AuthErrors.InvalidLink;
         }
 
+        auditContext.ActAs(user.Id);
         var result = await userManager.ResetPasswordAsync(user, token, request.NewPassword);
         if (!result.Succeeded)
         {
@@ -247,6 +279,7 @@ public sealed partial class AuthService(
         await EndAllSessionsAsync(user.Id, cancellationToken);
 
         LogPasswordReset(logger, user.Id);
+        await LogSecurityAsync(AuditActions.PasswordReset, user.Id, null, cancellationToken);
         return Result.Success();
     }
 
@@ -266,8 +299,15 @@ public sealed partial class AuthService(
             return Result.Success();
         }
 
+        auditContext.ActAs(user.Id);
         var result = await userManager.ConfirmEmailAsync(user, token);
-        return result.Succeeded ? Result.Success() : AuthErrors.InvalidLink;
+        if (!result.Succeeded)
+        {
+            return AuthErrors.InvalidLink;
+        }
+
+        await LogSecurityAsync(AuditActions.EmailConfirmed, user.Id, null, cancellationToken);
+        return Result.Success();
     }
 
     public async Task ResendEmailConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken)
@@ -301,6 +341,7 @@ public sealed partial class AuthService(
             return AuthErrors.InvitationAlreadyAccepted;
         }
 
+        auditContext.ActAs(user.Id);
         var added = await userManager.AddPasswordAsync(user, request.NewPassword);
         if (!added.Succeeded)
         {
@@ -313,6 +354,7 @@ public sealed partial class AuthService(
         sessions.Invalidate(user.Id);
 
         LogInvitationAccepted(logger, user.Id);
+        RecordSecurity(AuditActions.InvitationAccepted, user.Id);
         return await IssueSessionAsync(user, cancellationToken);
     }
 
@@ -329,6 +371,16 @@ public sealed partial class AuthService(
         await db.RevokeAllRefreshTokensAsync(userId, timeProvider.GetUtcNow(), cancellationToken);
         sessions.Invalidate(userId);
     }
+
+    /// <summary>Güvenlik olayını ekler; sonraki SaveChanges ile kaydedilir.</summary>
+    private void RecordSecurity(string action, Guid userId, object? details = null) =>
+        auditLog.Record(new AuditEvent(AuditCategory.Security, action, "Auth", userId.ToString(), Details: details, UserId: userId));
+
+    /// <summary>Güvenlik olayını hemen kaydeder.</summary>
+    private Task LogSecurityAsync(string action, Guid? userId, object? details, CancellationToken cancellationToken) =>
+        auditLog.WriteAsync(
+            new AuditEvent(AuditCategory.Security, action, "Auth", userId?.ToString() ?? "-", Details: details, UserId: userId),
+            cancellationToken);
 
     private (RefreshToken Entity, string Value) NewRefreshToken(Guid userId, DateTimeOffset now)
     {

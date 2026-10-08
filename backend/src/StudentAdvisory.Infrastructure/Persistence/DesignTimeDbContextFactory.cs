@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using StudentAdvisory.Infrastructure.Auditing;
 using StudentAdvisory.Infrastructure.Security;
 
 namespace StudentAdvisory.Infrastructure.Persistence;
@@ -17,6 +18,9 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
             .UseNpgsql("Host=localhost;Database=design_time")
             .Options;
 
-        return new AppDbContext(options, new AesGcmFieldEncryptor(RandomNumberGenerator.GetBytes(AesGcmFieldEncryptor.KeySize)));
+        return new AppDbContext(
+            options,
+            new AesGcmFieldEncryptor(RandomNumberGenerator.GetBytes(AesGcmFieldEncryptor.KeySize)),
+            new NoAuditContext());
     }
 }
