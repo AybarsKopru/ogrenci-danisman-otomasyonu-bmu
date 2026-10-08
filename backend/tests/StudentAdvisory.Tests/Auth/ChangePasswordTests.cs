@@ -26,7 +26,7 @@ public class ChangePasswordTests(ApiFactory factory)
 
         // 2) Şifre değiştirme
         using var response = await AuthApi.SendWithTokenAsync(
-            client, HttpMethod.Post, "/api/auth/change-password", login.AccessToken,
+            client, HttpMethod.Post, "/api/v1/auth/change-password", login.AccessToken,
             new ChangePasswordRequest(user.Password, NewPassword));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var changed = await AuthApi.ReadAuthResponseAsync(response);
@@ -35,9 +35,13 @@ public class ChangePasswordTests(ApiFactory factory)
         Assert.False(changed.User.MustChangePassword);
         Assert.DoesNotContain(ReadClaims(changed.AccessToken), c => c.Type == AppClaimTypes.MustChangePassword);
 
-        // 4) Şifre değişmeden önceki oturum kapandı
+        // 4) Şifre değişmeden önceki oturum kapandı: hem refresh token hem de eski access token anında geçersiz
         using var oldRefresh = await AuthApi.RefreshAsync(client, oldRefreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
+        using var withOldAccessToken = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/v1/auth/me", login.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, withOldAccessToken.StatusCode);
+        using var withNewAccessToken = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/v1/auth/me", changed.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, withNewAccessToken.StatusCode);
 
         // 5) Eski şifre geçersiz, yenisi geçerli
         using var withOld = await AuthApi.LoginAsync(client, user.Email, user.Password);
@@ -54,7 +58,7 @@ public class ChangePasswordTests(ApiFactory factory)
         var (login, _) = await AuthApi.LoginSuccessfullyAsync(client, user);
 
         using var response = await AuthApi.SendWithTokenAsync(
-            client, HttpMethod.Post, "/api/auth/change-password", login.AccessToken,
+            client, HttpMethod.Post, "/api/v1/auth/change-password", login.AccessToken,
             new ChangePasswordRequest("Yanlis-Sifre-123", NewPassword));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -70,7 +74,7 @@ public class ChangePasswordTests(ApiFactory factory)
         var (login, _) = await AuthApi.LoginSuccessfullyAsync(client, user);
 
         using var response = await AuthApi.SendWithTokenAsync(
-            client, HttpMethod.Post, "/api/auth/change-password", login.AccessToken,
+            client, HttpMethod.Post, "/api/v1/auth/change-password", login.AccessToken,
             new ChangePasswordRequest(user.Password, "kisa"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -87,7 +91,7 @@ public class ChangePasswordTests(ApiFactory factory)
         using var client = factory.CreateApiClient();
 
         using var response = await client.PostAsJsonAsync(
-            "/api/auth/change-password", new ChangePasswordRequest(ApiFactory.DefaultPassword, NewPassword));
+            "/api/v1/auth/change-password", new ChangePasswordRequest(ApiFactory.DefaultPassword, NewPassword));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

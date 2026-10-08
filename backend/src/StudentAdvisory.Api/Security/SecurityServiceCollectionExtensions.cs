@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,21 @@ public static class SecurityServiceCollectionExtensions
                     NameClaimType = AppClaimTypes.Name,
                     RoleClaimType = AppClaimTypes.Role,
                 };
+                bearer.Events = new JwtBearerEvents
+                {
+                    // İmzası geçerli token'ın hâlâ geçerli bir oturuma ait olduğunu her istekte doğrula:
+                    // hesap pasifleşmiş veya şifre değişmişse token süresi dolmadan reddedilir.
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal;
+                        var sessions = context.HttpContext.RequestServices.GetRequiredService<SessionValidator>();
+                        if (!Guid.TryParse(principal?.FindFirstValue(AppClaimTypes.Subject), out var userId)
+                            || !await sessions.IsValidAsync(userId, principal.FindFirstValue(AppClaimTypes.SessionStamp), context.HttpContext.RequestAborted))
+                        {
+                            context.Fail("Oturum artık geçerli değil.");
+                        }
+                    },
+                };
             });
 
         var passwordChanged = new AuthorizationPolicyBuilder()
@@ -46,6 +62,7 @@ public static class SecurityServiceCollectionExtensions
             .AddPolicy(Policies.AllowPendingPasswordChange, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(Policies.AdminOnly, policy => policy.Combine(passwordChanged).RequireRole(Roles.Admin))
             .AddPolicy(Policies.ManageStudents, policy => policy.Combine(passwordChanged).RequireRole(Roles.Admin, Roles.SchoolOfficial))
+            .AddPolicy(Policies.ViewStudents, policy => policy.Combine(passwordChanged).RequireRole(Roles.Admin, Roles.SchoolOfficial, Roles.Advisor))
             .AddPolicy(Policies.AdvisorOnly, policy => policy.Combine(passwordChanged).RequireRole(Roles.Advisor))
             .AddPolicy(Policies.StudentOnly, policy => policy.Combine(passwordChanged).RequireRole(Roles.Student));
 

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -5,7 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using StudentAdvisory.Application.Auth;
+using StudentAdvisory.Application.Common;
+using StudentAdvisory.Application.Registration;
+using StudentAdvisory.Application.Users;
 using StudentAdvisory.Infrastructure.Authentication;
+using StudentAdvisory.Infrastructure.Email;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
 using StudentAdvisory.Infrastructure.Persistence.Seeding;
@@ -18,26 +23,18 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddMemoryCache();
 
-        // Ayarlar uygulama açılırken doğrulanır: eksik/zayıf anahtarla uygulama hiç başlamaz
-        services.AddOptions<EncryptionOptions>()
-            .BindConfiguration(EncryptionOptions.SectionName)
-            .Validate(o => EncryptionOptions.IsValidKey(o.Key), "Encryption:Key 32 baytlık base64 bir anahtar olmalı (üretmek için: openssl rand -base64 32).")
-            .ValidateOnStart();
+        AddOptions(services);
 
-        services.AddOptions<JwtOptions>()
-            .BindConfiguration(JwtOptions.SectionName)
-            .Validate(o => o.SigningKey.Length >= 32, "Jwt:SigningKey en az 32 karakter olmalı.")
-            .Validate(o => o.AccessTokenMinutes is > 0 and <= 60, "Jwt:AccessTokenMinutes 1-60 arasında olmalı.")
-            .Validate(o => o.RefreshTokenDays is > 0 and <= 30, "Jwt:RefreshTokenDays 1-30 arasında olmalı.")
-            .ValidateOnStart();
-
-        services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.SectionName);
-
+        // --- Şifreleme ve veritabanı ---
         services.AddSingleton<IFieldEncryptor>(sp =>
             new AesGcmFieldEncryptor(sp.GetRequiredService<IOptions<EncryptionOptions>>().Value.GetKeyBytes()));
+        services.AddSingleton<INationalIdIndex>(sp =>
+            new NationalIdIndex(sp.GetRequiredService<IOptions<EncryptionOptions>>().Value.GetKeyBytes()));
 
         services.AddSingleton<TimestampInterceptor>();
+        services.AddSingleton<NationalIdIndexInterceptor>();
         services.AddDbContext<AppDbContext>((sp, options) =>
         {
             var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Default");
@@ -46,9 +43,18 @@ public static class DependencyInjection
                 throw new InvalidOperationException("ConnectionStrings:Default tanımlı değil.");
             }
 
-            options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TimestampInterceptor>());
+            options.UseNpgsql(connectionString)
+                .AddInterceptors(sp.GetRequiredService<TimestampInterceptor>(), sp.GetRequiredService<NationalIdIndexInterceptor>());
         });
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
+        // Davet / şifre sıfırlama bağlantılarını imzalayan anahtarlar veritabanında saklanır:
+        // uygulama yeniden başlasa veya yeni sürüm yayınlansa da gönderilmiş bağlantılar geçerli kalır.
+        services.AddDataProtection()
+            .SetApplicationName("StudentAdvisory")
+            .PersistKeysToDbContext<AppDbContext>();
+
+        // --- Kimlik (ASP.NET Core Identity) ---
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.User.RequireUniqueEmail = true;
@@ -63,15 +69,30 @@ public static class DependencyInjection
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+                options.Tokens.PasswordResetTokenProvider = TokenProviderNames.PasswordReset;
+                options.Tokens.EmailConfirmationTokenProvider = TokenProviderNames.EmailConfirmation;
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AppDbContext>()
-            .AddErrorDescriber<TurkishIdentityErrorDescriber>();
+            .AddErrorDescriber<TurkishIdentityErrorDescriber>()
+            .AddTokenProvider<PasswordResetTokenProvider>(TokenProviderNames.PasswordReset)
+            .AddTokenProvider<EmailConfirmationTokenProvider>(TokenProviderNames.EmailConfirmation)
+            .AddTokenProvider<InvitationTokenProvider>(TokenProviderNames.Invitation);
 
+        services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IUserAdminService, UserAdminService>();
+        services.AddScoped<SessionValidator>();
         services.AddSingleton<TokenService>();
         services.AddScoped<IAuthService, AuthService>();
-        services.AddScoped<DatabaseInitializer>();
 
+        // --- E-posta (outbox + arka plan gönderimi) ---
+        services.AddScoped<IAccountNotifier, AccountNotifier>();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<EmailOutboxDispatcher>();
+        services.AddHostedService<EmailOutboxWorker>();
+
+        services.AddScoped<DatabaseInitializer>();
         return services;
     }
 
@@ -80,5 +101,43 @@ public static class DependencyInjection
     {
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(cancellationToken);
+    }
+
+    private static void AddOptions(IServiceCollection services)
+    {
+        // Ayarlar uygulama açılırken doğrulanır: eksik/hatalı ayarla uygulama hiç başlamaz
+        services.AddOptions<EncryptionOptions>()
+            .BindConfiguration(EncryptionOptions.SectionName)
+            .Validate(o => EncryptionOptions.IsValidKey(o.Key), "Encryption:Key 32 baytlık base64 bir anahtar olmalı (üretmek için: openssl rand -base64 32).")
+            .ValidateOnStart();
+
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .Validate(o => o.SigningKey.Length >= 32, "Jwt:SigningKey en az 32 karakter olmalı.")
+            .Validate(o => o.AccessTokenMinutes is > 0 and <= 60, "Jwt:AccessTokenMinutes 1-60 arasında olmalı.")
+            .Validate(o => o.RefreshTokenDays is > 0 and <= 30, "Jwt:RefreshTokenDays 1-30 arasında olmalı.")
+            .ValidateOnStart();
+
+        services.AddOptions<AppOptions>()
+            .BindConfiguration(AppOptions.SectionName)
+            .Validate(o => AppOptions.IsValidBaseUrl(o.PublicBaseUrl), "App:PublicBaseUrl geçerli bir adres olmalı (ör. https://danisman.okul.edu.tr).")
+            .ValidateOnStart();
+
+        services.AddOptions<EmailOptions>()
+            .BindConfiguration(EmailOptions.SectionName)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.FromAddress) && !string.IsNullOrWhiteSpace(o.Smtp.Host), "Email:FromAddress ve Email:Smtp:Host tanımlı olmalı.")
+            .Validate(o => o.Outbox.PollIntervalSeconds > 0 && o.Outbox.BatchSize > 0, "Email:Outbox ayarları pozitif olmalı.")
+            .ValidateOnStart();
+
+        services.AddOptions<RegistrationOptions>()
+            .BindConfiguration(RegistrationOptions.SectionName)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.KvkkConsentVersion), "Registration:KvkkConsentVersion tanımlı olmalı.")
+            .ValidateOnStart();
+
+        services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.SectionName);
+
+        services.Configure<PasswordResetTokenProviderOptions>(_ => { });
+        services.Configure<EmailConfirmationTokenProviderOptions>(_ => { });
+        services.Configure<InvitationTokenProviderOptions>(_ => { });
     }
 }

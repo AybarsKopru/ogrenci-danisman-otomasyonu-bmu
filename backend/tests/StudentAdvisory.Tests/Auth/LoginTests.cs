@@ -37,7 +37,7 @@ public class LoginTests(ApiFactory factory)
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("path=/api/auth", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api/v1/auth", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(AuthApi.GetRefreshToken(response), body.AccessToken, StringComparison.Ordinal);
     }
 
@@ -75,6 +75,30 @@ public class LoginTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Login_WithUnconfirmedEmail_Returns403WithCode()
+    {
+        var user = await factory.CreateUserAsync(Roles.Student, emailConfirmed: false);
+        using var client = factory.CreateApiClient();
+
+        using var response = await AuthApi.LoginAsync(client, user.Email, user.Password);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("auth.email_not_confirmed", await response.ReadErrorCodeAsync());
+    }
+
+    [Fact]
+    public async Task Login_WithWrongPasswordForUnconfirmedEmail_DoesNotRevealEmailStatus()
+    {
+        var user = await factory.CreateUserAsync(Roles.Student, emailConfirmed: false);
+        using var client = factory.CreateApiClient();
+
+        using var response = await AuthApi.LoginAsync(client, user.Email, "Yanlis-Sifre-123");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("auth.invalid_credentials", await response.ReadErrorCodeAsync());
+    }
+
+    [Fact]
     public async Task Login_AfterFiveWrongPasswords_LocksAccountEvenForCorrectPassword()
     {
         var user = await factory.CreateUserAsync(Roles.Student);
@@ -98,7 +122,7 @@ public class LoginTests(ApiFactory factory)
     {
         using var client = factory.CreateApiClient();
 
-        using var response = await client.PostAsJsonAsync("/api/auth/login", new { email = "", password = "" });
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "", password = "" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
@@ -112,7 +136,7 @@ public class LoginTests(ApiFactory factory)
     {
         using var client = factory.CreateApiClient();
 
-        using var response = await client.GetAsync(new Uri("/api/auth/me", UriKind.Relative));
+        using var response = await client.GetAsync(new Uri("/api/v1/auth/me", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -127,7 +151,7 @@ public class LoginTests(ApiFactory factory)
         // İmzanın son karakterini değiştir: imza doğrulaması başarısız olmalı
         var token = login.AccessToken;
         var tampered = token[..^1] + (token[^1] == 'A' ? 'B' : 'A');
-        using var response = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/auth/me", tampered);
+        using var response = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/v1/auth/me", tampered);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -139,7 +163,7 @@ public class LoginTests(ApiFactory factory)
         using var client = factory.CreateApiClient();
         var (login, _) = await AuthApi.LoginSuccessfullyAsync(client, user);
 
-        using var response = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/auth/me", login.AccessToken);
+        using var response = await AuthApi.SendWithTokenAsync(client, HttpMethod.Get, "/api/v1/auth/me", login.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var me = await response.Content.ReadFromJsonAsync<UserInfo>();

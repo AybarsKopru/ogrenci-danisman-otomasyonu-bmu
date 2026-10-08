@@ -8,7 +8,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<ApplicationUser
 {
     public void Configure(EntityTypeBuilder<ApplicationUser> builder)
     {
-        builder.Property(u => u.FullName).HasMaxLength(200).IsRequired();
+        builder.Property(u => u.FullName).HasMaxLength(200).IsRequired().UseCollation(AppDbContext.TurkishCollation);
 
         // Identity e-postayı yalnızca uygulamada benzersiz tutar; veritabanında da garanti altına al
         builder.HasIndex(u => u.NormalizedEmail).HasDatabaseName("EmailIndex").IsUnique();

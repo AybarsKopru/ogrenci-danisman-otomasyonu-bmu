@@ -28,6 +28,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider time
             new Claim(AppClaimTypes.Subject, user.Id.ToString()),
             new Claim(AppClaimTypes.Email, user.Email ?? string.Empty),
             new Claim(AppClaimTypes.Name, user.FullName),
+            new Claim(AppClaimTypes.SessionStamp, SessionValidator.Compute(user.SecurityStamp)),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         ]);
         foreach (var role in roles)
