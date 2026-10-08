@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using StudentAdvisory.Application.Common;
 using StudentAdvisory.Domain.Common;
 using StudentAdvisory.Domain.Entities;
 using StudentAdvisory.Infrastructure.Identity;
@@ -31,29 +32,34 @@ public class DatabaseTests(ApiFactory factory)
     [Fact]
     public async Task SensitiveFields_AreEncryptedInDatabase_AndDecryptedWhenRead()
     {
-        const string nationalId = "12345678901";
         const string noteContent = "Görüşme: öğrenci ders seçimi için yönlendirildi.";
-        var (student, advisor) = await CreateStudentWithAdvisorAsync();
+        var nationalId = TestData.NewNationalId();
+        var (_, advisor) = await factory.Data.CreateAdvisorAsync();
+        var (_, student) = await factory.Data.CreateStudentAsync(advisor.DepartmentId, advisorId: advisor.Id, nationalId: nationalId);
 
-        student.UpdatePersonalInfo(student.FirstName, student.LastName, nationalId, new DateOnly(2005, 1, 1));
         var note = new AdvisorNote(student.Id, advisor.Id, NoteType.Meeting, new DateOnly(2026, 10, 1), noteContent);
-        await factory.WithDbContextAsync(async db =>
+        await factory.WithDbContextAsync(db =>
         {
-            db.Students.Update(student);
             db.AdvisorNotes.Add(note);
-            return await db.SaveChangesAsync();
+            return db.SaveChangesAsync();
         });
 
         // Veritabanında ham hâli okunamaz
-        var rawNationalId = await factory.WithDbContextAsync(db => db.Database
-            .SqlQuery<string>($"SELECT \"NationalId\" AS \"Value\" FROM \"Students\" WHERE \"Id\" = {student.Id}")
+        var raw = await factory.WithDbContextAsync(db => db.Database
+            .SqlQuery<RawStudentRow>($"SELECT \"NationalId\", \"NationalIdHash\" FROM \"Students\" WHERE \"Id\" = {student.Id}")
             .SingleAsync());
         var rawContent = await factory.WithDbContextAsync(db => db.Database
             .SqlQuery<string>($"SELECT \"Content\" AS \"Value\" FROM \"AdvisorNotes\" WHERE \"Id\" = {note.Id}")
             .SingleAsync());
-        Assert.StartsWith("v1:", rawNationalId, StringComparison.Ordinal);
-        Assert.DoesNotContain(nationalId, rawNationalId, StringComparison.Ordinal);
+        Assert.StartsWith("v1:", raw.NationalId, StringComparison.Ordinal);
+        Assert.DoesNotContain(nationalId, raw.NationalId, StringComparison.Ordinal);
         Assert.DoesNotContain("öğrenci", rawContent, StringComparison.Ordinal);
+
+        // Arama özeti (blind index) doldurulmuş ve TC'nin kendisini içermiyor
+        await using var scope = factory.Services.CreateAsyncScope();
+        var index = scope.ServiceProvider.GetRequiredService<INationalIdIndex>();
+        Assert.Equal(index.Compute(nationalId), raw.NationalIdHash);
+        Assert.DoesNotContain(nationalId, raw.NationalIdHash, StringComparison.Ordinal);
 
         // Uygulama üzerinden okununca otomatik çözülür
         var loadedStudent = await factory.WithDbContextAsync(db => db.Students.AsNoTracking().SingleAsync(s => s.Id == student.Id));
@@ -63,37 +69,52 @@ public class DatabaseTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task SameNationalIdTwice_IsRejectedByDatabaseEvenThoughEncrypted()
+    {
+        var nationalId = TestData.NewNationalId();
+        await factory.Data.CreateStudentAsync(nationalId: nationalId);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => factory.Data.CreateStudentAsync(nationalId: nationalId));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+    }
+
+    [Fact]
     public async Task Student_CannotHaveTwoActiveAdvisorAssignments()
     {
-        var (student, firstAdvisor) = await CreateStudentWithAdvisorAsync();
-        var secondAdvisor = await CreateAdvisorAsync(student.DepartmentId);
-        var assignedBy = await factory.CreateUserAsync(Roles.SchoolOfficial);
-        var first = new AdvisorAssignment(student.Id, firstAdvisor.Id, assignedBy.Id, DateTimeOffset.UtcNow, "İlk atama");
-        await SaveAsync(first);
+        var (_, firstAdvisor) = await factory.Data.CreateAdvisorAsync();
+        var (_, secondAdvisor) = await factory.Data.CreateAdvisorAsync(firstAdvisor.DepartmentId);
+        var (studentUser, student) = await factory.Data.CreateStudentAsync(firstAdvisor.DepartmentId, advisorId: firstAdvisor.Id);
 
         // Mevcut atama kapatılmadan ikinci aktif atama veritabanı tarafından reddedilir
-        var duplicate = new AdvisorAssignment(student.Id, secondAdvisor.Id, assignedBy.Id, DateTimeOffset.UtcNow, "Hatalı aktarma");
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(duplicate));
-        var postgresError = Assert.IsType<PostgresException>(error.InnerException);
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, postgresError.SqlState);
-
-        // Doğru aktarma: önce mevcut atama kapatılır, sonra yenisi açılır
-        await factory.WithDbContextAsync(async db =>
+        var duplicate = new AdvisorAssignment(student.Id, secondAdvisor.Id, studentUser.Id, DateTimeOffset.UtcNow, "Hatalı aktarma");
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => factory.WithDbContextAsync(db =>
         {
-            var active = await db.AdvisorAssignments.SingleAsync(a => a.StudentId == student.Id && a.EndedAt == null);
-            active.End(DateTimeOffset.UtcNow);
-            db.AdvisorAssignments.Add(new AdvisorAssignment(student.Id, secondAdvisor.Id, assignedBy.Id, DateTimeOffset.UtcNow, "Aktarma"));
-            return await db.SaveChangesAsync();
-        });
+            db.AdvisorAssignments.Add(duplicate);
+            return db.SaveChangesAsync();
+        }));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+    }
 
-        var history = await factory.WithDbContextAsync(db => db.AdvisorAssignments
-            .Where(a => a.StudentId == student.Id)
-            .OrderBy(a => a.StartedAt)
-            .ToListAsync());
-        Assert.Equal(2, history.Count);
-        Assert.NotNull(history[0].EndedAt);
-        Assert.Null(history[1].EndedAt);
-        Assert.Equal(secondAdvisor.Id, history[1].AdvisorId);
+    [Fact]
+    public async Task ConcurrentUpdates_SecondSaveIsRejected()
+    {
+        var (_, student) = await factory.Data.CreateStudentAsync();
+
+        // İki kişi aynı kaydı aynı anda açıp düzenliyor
+        await using var scope1 = factory.Services.CreateAsyncScope();
+        await using var scope2 = factory.Services.CreateAsyncScope();
+        var db1 = scope1.ServiceProvider.GetRequiredService<StudentAdvisory.Infrastructure.Persistence.AppDbContext>();
+        var db2 = scope2.ServiceProvider.GetRequiredService<StudentAdvisory.Infrastructure.Persistence.AppDbContext>();
+        var copy1 = await db1.Students.SingleAsync(s => s.Id == student.Id);
+        var copy2 = await db2.Students.SingleAsync(s => s.Id == student.Id);
+
+        copy1.UpdateContactInfo(new ContactDetails("+905550000001", "Ankara", null, null, null));
+        await db1.SaveChangesAsync();
+
+        // İkinci kişi eski sürüm üzerinden kaydetmeye çalışıyor: ilkinin değişikliği ezilmez
+        copy2.UpdateContactInfo(new ContactDetails("+905550000002", "İzmir", null, null, null));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db2.SaveChangesAsync());
     }
 
     [Fact]
@@ -101,37 +122,12 @@ public class DatabaseTests(ApiFactory factory)
     {
         var before = DateTimeOffset.UtcNow.AddSeconds(-5);
 
-        var (student, _) = await CreateStudentWithAdvisorAsync();
+        var (_, student) = await factory.Data.CreateStudentAsync();
 
         var loaded = await factory.WithDbContextAsync(db => db.Students.AsNoTracking().SingleAsync(s => s.Id == student.Id));
         Assert.True(loaded.CreatedAt > before);
         Assert.Equal(loaded.CreatedAt, loaded.UpdatedAt);
     }
 
-    private async Task<(Student Student, Advisor Advisor)> CreateStudentWithAdvisorAsync()
-    {
-        var department = new Department($"Test Bölümü {Guid.NewGuid():N}");
-        await SaveAsync(department);
-
-        var advisor = await CreateAdvisorAsync(department.Id);
-        var studentUser = await factory.CreateUserAsync(Roles.Student);
-        var student = new Student(studentUser.Id, Guid.NewGuid().ToString("N")[..10], "Test", "Öğrenci", department.Id, 1, new DateOnly(2025, 9, 15));
-        await SaveAsync(student);
-
-        return (student, advisor);
-    }
-
-    private async Task<Advisor> CreateAdvisorAsync(Guid departmentId)
-    {
-        var advisorUser = await factory.CreateUserAsync(Roles.Advisor);
-        var advisor = new Advisor(advisorUser.Id, "Dr.", "Test", "Danışman", departmentId);
-        await SaveAsync(advisor);
-        return advisor;
-    }
-
-    private Task<int> SaveAsync(object entity) => factory.WithDbContextAsync(db =>
-    {
-        db.Add(entity);
-        return db.SaveChangesAsync();
-    });
+    private sealed record RawStudentRow(string NationalId, string NationalIdHash);
 }

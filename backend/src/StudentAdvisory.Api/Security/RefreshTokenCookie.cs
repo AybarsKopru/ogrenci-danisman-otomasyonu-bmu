@@ -3,12 +3,12 @@ namespace StudentAdvisory.Api.Security;
 /// <summary>
 /// Refresh token cookie'si. HttpOnly olduğu için JavaScript okuyamaz (XSS ile çalınamaz),
 /// SameSite=Strict olduğu için başka sitelerden gelen isteklere eklenmez,
-/// Path sayesinde yalnızca /api/auth uç noktalarına gönderilir.
+/// Path sayesinde yalnızca /api/v1/auth uç noktalarına gönderilir.
 /// </summary>
 public static class RefreshTokenCookie
 {
     public const string Name = "refresh_token";
-    private const string Path = "/api/auth";
+    public const string Path = "/api/v1/auth";
 
     public static void Append(HttpResponse response, string refreshToken, DateTimeOffset expiresAt)
     {

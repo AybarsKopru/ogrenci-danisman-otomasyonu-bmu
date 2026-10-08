@@ -6,12 +6,14 @@ namespace StudentAdvisory.Tests;
 [Collection(ApiTestGroup.Name)]
 public class HealthCheckTests(ApiFactory factory)
 {
-    [Fact]
-    public async Task HealthEndpoint_WithDatabaseUp_ReturnsOkWithoutLogin()
+    [Theory]
+    [InlineData("/api/health")]
+    [InlineData("/api/health/live")]
+    public async Task HealthEndpoints_ReturnOkWithoutLogin(string url)
     {
         using var client = factory.CreateApiClient();
 
-        using var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative));
+        using var response = await client.GetAsync(new Uri(url, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# İş akışı yalnızca kodu okuyabilir (en az yetki ilkesi)
+permissions:
+  contents: read
+
+# Aynı branch'e yeni push gelince eski çalışma iptal edilir
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -16,9 +25,24 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: backend/global.json
-      - run: dotnet restore
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      # --locked-mode: kilit dosyasındaki sürümler dışında paket kurulmaz.
+      # Restore sırasında bilinen güvenlik açığı olan paket varsa derleme durur (NuGetAudit).
+      - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
-      - run: dotnet test --no-build -c Release
+      # Domain modeli değişip migration eklenmeyi unutulduysa CI kırmızı olur
+      - name: Migration kontrolü
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.12
+          dotnet ef migrations has-pending-model-changes -p src/StudentAdvisory.Infrastructure -s src/StudentAdvisory.Api --no-build --configuration Release
+      - run: dotnet test --no-build -c Release --logger trx --results-directory TestResults
+      - name: Test sonuçlarını sakla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/TestResults
 
   frontend:
     runs-on: ubuntu-latest
@@ -33,6 +57,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Uygulamaya giren (geliştirme dışı) bağımlılıklarda yüksek/kritik açık varsa CI kırmızı olur
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build

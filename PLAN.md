@@ -6,20 +6,22 @@ Okuldaki danışman hocalar, sorumlu oldukları öğrencilerin kayıt sırasınd
 ## Roller ve Yetkiler
 | Rol | Yapabildikleri |
 |---|---|
-| **Admin** | Tüm kullanıcıları yönetir, öğrenci ↔ danışman atama/aktarma yapar, log dashboard'unu görür |
-| **Danışman** | Yalnızca kendisine atanmış öğrencileri görür ve bilgilerini günceller. Öğrenci alamaz veya aktaramaz |
-| **Öğrenci** | Kendi bilgilerini ve danışmanını görür |
-| **Okul Yetkilisi** | Öğrenci ekler (elle veya Excel/CSV), öğrenci ↔ danışman atama/aktarma yapar. Sistem ayarlarına ve kullanıcı rollerine dokunamaz |
+| **Admin** | Okul Yetkilisinin yapabildiği her şey + kullanıcı hesapları (açma, pasifleştirme, şifre sıfırlama bağlantısı), fakülte/bölüm tanımları, danışman hesapları, log dashboard'u |
+| **Okul Yetkilisi** | Öğrenci kayıtlarını onaylar/reddeder, öğrenci ekler (elle veya Excel/CSV) ve tüm bilgilerini düzeltir, akademik durumu değiştirir (aktif/kayıt dondurdu/mezun/ayrıldı), öğrenci ↔ danışman atama/aktarma yapar. Sistem ayarlarına ve kullanıcı rollerine dokunamaz |
+| **Danışman** | Yalnızca şu an kendisine atanmış öğrencileri görür (TC maskeli), not alır (Aşama 3), kendi ofis/görüşme saatlerini günceller. Öğrenci bilgisini değiştiremez, öğrenci alamaz veya aktaramaz |
+| **Öğrenci** | Sisteme kendisi kayıt olur, kendi bilgilerini görür ve günceller, danışmanının iletişim bilgilerini görür |
 
 Kurallar:
 - "Danışman yalnızca **şu an** kendisine atanmış öğrencileri görür" kontrolü backend'de **her istekte** yapılır (resource-based authorization). Frontend'de bir şeyi gizlemek güvenlik sayılmaz
 - Danışman öğrenci alamaz veya aktaramaz. Atama/aktarma yalnızca Admin ve Okul Yetkilisi tarafından yapılır
-- Öğrenci yalnızca sınırlı alanları kendisi güncelleyebilir (telefon, adres, iletişim e-postası). Kimlik ve okul bilgilerini değiştiremez
-- Giriş: e-posta + şifre. Hesapları Admin/Yetkili oluşturur, kullanıcı ilk girişte şifresini değiştirmek zorundadır. Şifre sıfırlama e-postayla yapılır
+- **Öğrenci kaydı:** Öğrenci formu kendisi doldurur (KVKK aydınlatma metnini onaylayarak) → e-posta adresini doğrular → Öğrenci İşleri kaydı onaylar (veya gerekçeyle reddeder; öğrenci düzeltip tekrar gönderir) → danışman atanır. İstenirse yalnızca okul e-posta alan adıyla kayıt kabul edilir
+- **Öğrenci güncellemeleri:** İletişim, adres ve veli bilgilerini her zaman günceller. Kimlik (ad, soyad, TC, doğum bilgileri) ve okul bilgilerini (numara, bölüm, sınıf) yalnızca kayıt onaylanana kadar değiştirebilir; onaydan sonra bunları yalnızca Öğrenci İşleri değiştirir
+- **Personel hesapları** (Admin, Okul Yetkilisi, Danışman) Admin tarafından açılır; kişiye şifresini kendisinin belirleyeceği bir davet bağlantısı e-postalanır (şifre kimseye gösterilmez). İlk Admin hesabı `.env`'den oluşur ve ilk girişte şifre değiştirilir
+- Giriş: e-posta + şifre. Şifre sıfırlama e-postayla yapılır. Hesap pasifleştirilince veya şifre değişince açık oturumlar anında kapanır
 
 ## Özellikler (ilk sürüm)
 - Öğrenci ekleme: tek tek formla veya **Excel/CSV toplu yükleme** (önce önizleme ve hata raporu gösterilir, sonra kaydedilir)
-- Öğrenci bilgisi güncelleme: Admin/Yetkili tüm alanları, danışman kendi öğrencisinin alanlarını, öğrenci kendi sınırlı alanlarını günceller
+- Öğrenci bilgisi güncelleme: Admin/Yetkili tüm alanları, öğrenci yukarıdaki kurallara göre kendi alanlarını günceller; danışman yalnızca görüntüler
 - **Danışman notları / görüşme notları:** Danışman her öğrenci için ayrı notlar tutar (tarih, tür: görüşme/genel, içerik)
   - Notlar öğrenciye bağlıdır. Öğrenci aktarılınca notlar da **yeni danışmana geçer**, eski danışman artık göremez
   - Notları yalnızca öğrencinin **o anki danışmanı** okur. Öğrenci kendi hakkındaki notları göremez. Admin not içeriğini okuyamaz, sadece log'da "not eklendi" kaydını görür
@@ -37,7 +39,8 @@ Kurallar:
   - Geliştirme: Docker container içinde, bilgisayarına ayrıca bir şey kurman gerekmez
   - Canlı: Neon veya Supabase (yalnızca Postgres sunucusu olarak kullanılır, uygulama kodu değişmez)
   - Firebase seçilmedi: NoSQL olduğu için ilişkisel veriye (öğrenci–danışman–atama geçmişi) ve .NET'e uygun değil
-- **Docker:** `docker-compose.yml` → `db` (postgres), `api` (.NET), `web` (React build + nginx). İsteğe bağlı `pgadmin`
+- **Docker:** `docker-compose.yml` → `db` (postgres), `api` (.NET), `web` (React build + nginx), `mailpit` (yerel test e-posta sunucusu)
+- **E-posta:** SMTP (MailKit) + outbox: e-postalar işlemle aynı veritabanı işleminde kuyruğa yazılır, arka planda gönderilir, hata olursa yeniden denenir
 - **Test:** Backend'de xUnit + Testcontainers (gerçek Postgres ile entegrasyon testi), frontend'de Vitest, uçtan uca test için Playwright
 
 ## Güvenlik Önlemleri
@@ -49,11 +52,18 @@ Kurallar:
 - Her değişiklik audit log'a düşer. Loglar silinemez, yalnızca okunabilir
 - KVKK: gereğinden fazla veri tutulmaz, erişim rol ile sınırlandırılır
 
-## Veri Modeli (ilk sürüm)
-- `Users` (Identity): e-posta, şifre hash, rol
-- `Departments`: bölümler
-- `Students`: UserId, öğrenci no, ad, soyad, TC (şifreli), doğum tarihi, telefon, adres, veli bilgileri, bölüm, sınıf, kayıt tarihi
-- `Advisors`: UserId, unvan, bölüm
+## Veri Modeli
+- `Users` (Identity): e-posta, şifre hash, rol, ad soyad, aktif/pasif, son giriş zamanı
+- `Faculties` → `Departments`: fakülte ve bölümler (bölüm kodu ile, pasifleştirilebilir)
+- `Students`:
+  - Kimlik: ad, soyad, TC (şifreli + arama özeti), doğum tarihi, doğum yeri, cinsiyet, uyruk
+  - İletişim: cep telefonu (+90 biçiminde), e-posta, il, ilçe, açık adres, posta kodu
+  - Okul: öğrenci no, bölüm, sınıf (0 = hazırlık), kayıt tarihi, akademik durum (aktif / kayıt dondurdu / mezun / ayrıldı)
+  - Kayıt süreci: onay durumu, gönderilme/inceleme zamanı, inceleyen, ret gerekçesi; KVKK onay sürümü ve zamanı
+- `StudentGuardians`: öğrenci başına 1-4 veli / yakın: yakınlık (anne, baba, vasi...), ad soyad, telefon, e-posta, acil durum kişisi mi
+- `Advisors`: UserId, kurumsal e-posta, akademik unvan (Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi...), ad, soyad, bölüm, ofis telefonu, ofis yeri, görüşme saatleri
+- `OutboxEmails`: gönderilecek e-postalar (içerik şifreli, gönderilince silinir)
+- KVKK gereği bilinçli olarak **tutulmayan** veriler: sağlık bilgisi, kan grubu, engel durumu, din, anne/baba adı (veli kaydı yeterli)
 - `AdvisorAssignments`: StudentId, AdvisorId, başlangıç tarihi, bitiş tarihi, AssignedBy, gerekçe. **Aktarma geçmişi buradan izlenir.** Bir öğrencinin aynı anda yalnızca bir aktif kaydı olabilir
 - `AdvisorNotes`: StudentId, AuthorAdvisorId, tür (görüşme/genel), görüşme tarihi, içerik (şifreli), oluşturulma/güncellenme zamanı. Erişim: öğrencinin aktif danışmanı
 - `AuditLogs`: UserId, işlem, tablo, kayıt id, eski/yeni değer (JSON), IP, zaman
@@ -84,15 +94,15 @@ ogrenci_danisman_otomasyon_projesi/
 ## Yol Haritası
 0. **Kurulum:** Docker Desktop, .NET SDK, Node.js, Git. GitHub reposu, klasör yapısı, docker-compose, CI
 1. **Backend temeli:** Domain modelleri, EF Core + migration, Identity, JWT login/refresh, rol yetkilendirme
-2. **İş kuralları:** Kullanıcı hesabı açma ve e-postayla şifre sıfırlama, öğrenci/danışman CRUD, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin sınırlı alan güncellemesi
+2. **İş kuralları:** Öğrencinin kendi kaydı (e-posta doğrulama + onay akışı), personel hesapları (davet bağlantısı), e-postayla şifre sıfırlama, öğrenci/danışman/fakülte/bölüm yönetimi, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin kendi bilgilerini güncellemesi
 3. **Notlar + içe/dışa aktarma:** danışman notları (aktarmayla birlikte taşınır), Excel/CSV içe aktarma, Excel/PDF dışa aktarma
 4. **Audit log + Admin dashboard API'si:** istatistikler, log listesi (filtreleme ve sayfalama)
 5. **Frontend:** Login + ilk girişte şifre değiştirme, rol bazlı menü, öğrenci listesi/detay/düzenleme, not ekranı, aktarma ekranı, toplu yükleme ekranı, admin dashboard
-6. **Güvenlik sertleştirme + testler:** entegrasyon ve E2E testleri, güvenlik header'ları, rate limit
+6. **Güvenlik sertleştirme + testler:** Playwright E2E testleri, güvenlik taraması, yük testi (güvenlik başlıkları ve rate limit Aşama 2'de eklendi)
 7. **Deploy:** Neon + Render + Vercel, canlı test
 
 ## Doğrulama
-- `docker compose up` ile üç servis ayağa kalkar ve uygulamaya `http://localhost` adresinden girilir
+- `docker compose up` ile servisler ayağa kalkar ve uygulamaya `http://localhost:8080` adresinden girilir
 - Her rol için test kullanıcısıyla (seed data) giriş yapılıp yetki sınırları denenir. Örneğin danışman başka danışmanın öğrencisine URL ile erişmeye çalışınca 403 almalı
 - `dotnet test` ve `npm test` geçmeli, GitHub Actions yeşil olmalı
 - Aktarma yapıldığında audit log ve atama geçmişi kontrol edilir

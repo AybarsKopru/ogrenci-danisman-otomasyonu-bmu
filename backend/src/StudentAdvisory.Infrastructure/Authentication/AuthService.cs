@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StudentAdvisory.Application.Auth;
+using StudentAdvisory.Application.Common;
+using StudentAdvisory.Infrastructure.Email;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
 
@@ -12,6 +14,8 @@ public sealed partial class AuthService(
     UserManager<ApplicationUser> userManager,
     AppDbContext db,
     TokenService tokenService,
+    SessionValidator sessions,
+    IAccountNotifier notifier,
     IOptions<JwtOptions> jwtOptions,
     TimeProvider timeProvider,
     ILogger<AuthService> logger) : IAuthService
@@ -25,7 +29,7 @@ public sealed partial class AuthService(
     private static readonly ApplicationUser DummyUser = new();
     private static string? s_dummyPasswordHash;
 
-    public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<Result<AuthSession>> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -35,49 +39,51 @@ public sealed partial class AuthService(
             // Yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
             s_dummyPasswordHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Guid.NewGuid().ToString());
             userManager.PasswordHasher.VerifyHashedPassword(DummyUser, s_dummyPasswordHash, request.Password);
-            return AuthResult.Failure(AuthError.InvalidCredentials);
+            return AuthErrors.InvalidCredentials;
         }
 
         if (await userManager.IsLockedOutAsync(user))
         {
-            return AuthResult.Failure(AuthError.LockedOut);
+            return AuthErrors.LockedOut;
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
             await userManager.AccessFailedAsync(user);
             LogLoginFailed(logger, user.Id);
-            return await userManager.IsLockedOutAsync(user)
-                ? AuthResult.Failure(AuthError.LockedOut)
-                : AuthResult.Failure(AuthError.InvalidCredentials);
+            return await userManager.IsLockedOutAsync(user) ? AuthErrors.LockedOut : AuthErrors.InvalidCredentials;
         }
 
-        // Pasif hesap kontrolü şifre doğrulandıktan sonra: şifreyi bilmeyen biri hesabın pasif olduğunu öğrenemez
+        // Pasif hesap ve e-posta kontrolü şifre doğrulandıktan sonra: şifreyi bilmeyen biri hesap durumunu öğrenemez
         if (!user.IsActive)
         {
-            return AuthResult.Failure(AuthError.InvalidCredentials);
+            return AuthErrors.InvalidCredentials;
+        }
+
+        if (!user.EmailConfirmed)
+        {
+            return AuthErrors.EmailNotConfirmed;
         }
 
         await userManager.ResetAccessFailedCountAsync(user);
 
         var now = timeProvider.GetUtcNow();
+        user.LastLoginAt = now;
+        await userManager.UpdateAsync(user);
+
         await db.RefreshTokens
             .Where(t => t.UserId == user.Id && t.ExpiresAt < now)
             .ExecuteDeleteAsync(cancellationToken);
 
-        var (refreshToken, refreshTokenValue) = NewRefreshToken(user.Id, now);
-        db.RefreshTokens.Add(refreshToken);
-        await db.SaveChangesAsync(cancellationToken);
-
         LogLoginSucceeded(logger, user.Id);
-        return AuthResult.Success(await BuildSessionAsync(user, refreshToken, refreshTokenValue));
+        return await IssueSessionAsync(user, cancellationToken);
     }
 
-    public async Task<AuthResult> RefreshAsync(string? refreshToken, CancellationToken cancellationToken)
+    public async Task<Result<AuthSession>> RefreshAsync(string? refreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            return AuthErrors.SessionExpired;
         }
 
         var tokenHash = TokenService.HashRefreshToken(refreshToken);
@@ -85,7 +91,7 @@ public sealed partial class AuthService(
             .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
         if (stored is null)
         {
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            return AuthErrors.SessionExpired;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -94,22 +100,22 @@ public sealed partial class AuthService(
             if (stored.ReplacedByTokenId is not null && now - revokedAt > ReuseGracePeriod)
             {
                 LogRefreshTokenReuse(logger, stored.UserId);
-                await RevokeAllAsync(stored.UserId, now, cancellationToken);
+                await db.RevokeAllRefreshTokensAsync(stored.UserId, now, cancellationToken);
             }
 
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            return AuthErrors.SessionExpired;
         }
 
         if (stored.ExpiresAt <= now)
         {
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            return AuthErrors.SessionExpired;
         }
 
         var user = await userManager.FindByIdAsync(stored.UserId.ToString());
         if (user is null || !user.IsActive || await userManager.IsLockedOutAsync(user))
         {
-            await RevokeAllAsync(stored.UserId, now, cancellationToken);
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            await db.RevokeAllRefreshTokensAsync(stored.UserId, now, cancellationToken);
+            return AuthErrors.SessionExpired;
         }
 
         var (newToken, newTokenValue) = NewRefreshToken(user.Id, now);
@@ -124,14 +130,14 @@ public sealed partial class AuthService(
                 cancellationToken);
         if (rotated == 0)
         {
-            return AuthResult.Failure(AuthError.InvalidRefreshToken);
+            return AuthErrors.SessionExpired;
         }
 
         db.RefreshTokens.Add(newToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return AuthResult.Success(await BuildSessionAsync(user, newToken, newTokenValue));
+        return await BuildSessionAsync(user, newToken, newTokenValue);
     }
 
     public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
@@ -148,53 +154,43 @@ public sealed partial class AuthService(
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
     }
 
-    public async Task<AuthResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
+    public async Task<Result<AuthSession>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null || !user.IsActive)
         {
-            return AuthResult.Failure(AuthError.InvalidCredentials);
+            return AuthErrors.InvalidCredentials;
         }
 
         if (await userManager.IsLockedOutAsync(user))
         {
-            return AuthResult.Failure(AuthError.LockedOut);
+            return AuthErrors.LockedOut;
         }
 
         // Yanlış mevcut şifre denemeleri de kilitleme sayacına eklenir (çalınmış token ile şifre tahminine karşı)
         if (!await userManager.CheckPasswordAsync(user, request.CurrentPassword))
         {
             await userManager.AccessFailedAsync(user);
-            return AuthResult.Failure(AuthError.InvalidCurrentPassword);
+            return AuthErrors.InvalidCurrentPassword;
         }
 
         var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
-            return AuthResult.Failure(AuthError.PasswordRejected, [.. result.Errors.Select(e => e.Description)]);
+            return AuthErrors.PasswordRejected([.. result.Errors.Select(e => e.Description)]);
         }
 
         user.MustChangePassword = false;
-        var updated = await userManager.UpdateAsync(user);
-        if (!updated.Succeeded)
-        {
-            throw new InvalidOperationException($"Kullanıcı {user.Id} güncellenemedi.");
-        }
-
+        await EnsureSucceededAsync(userManager.UpdateAsync(user), user.Id);
         await userManager.ResetAccessFailedCountAsync(user);
 
         // Şifre değişince diğer cihazlardaki tüm oturumlar kapanır
-        var now = timeProvider.GetUtcNow();
-        await RevokeAllAsync(user.Id, now, cancellationToken);
-
-        var (refreshToken, refreshTokenValue) = NewRefreshToken(user.Id, now);
-        db.RefreshTokens.Add(refreshToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await EndAllSessionsAsync(user.Id, cancellationToken);
 
         LogPasswordChanged(logger, user.Id);
-        return AuthResult.Success(await BuildSessionAsync(user, refreshToken, refreshTokenValue));
+        return await IssueSessionAsync(user, cancellationToken);
     }
 
     public async Task<UserInfo?> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken)
@@ -206,6 +202,132 @@ public sealed partial class AuthService(
         }
 
         return ToUserInfo(user, await userManager.GetRolesAsync(user));
+    }
+
+    public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user is not { IsActive: true })
+        {
+            return;
+        }
+
+        await notifier.QueuePasswordResetAsync(user.Id, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        LogPasswordResetRequested(logger, user.Id);
+    }
+
+    public async Task<Result> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await userManager.FindByIdAsync(request.UserId.ToString());
+        var token = AccountNotifier.DecodeToken(request.Token);
+        if (user is not { IsActive: true } || token is null)
+        {
+            return AuthErrors.InvalidLink;
+        }
+
+        var result = await userManager.ResetPasswordAsync(user, token, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken))
+                ? AuthErrors.InvalidLink
+                : AuthErrors.PasswordRejected([.. result.Errors.Select(e => e.Description)]);
+        }
+
+        // Bağlantıya tıklayabildiği için e-posta adresi de doğrulanmış olur; kilit kaldırılır
+        user.EmailConfirmed = true;
+        user.MustChangePassword = false;
+        await EnsureSucceededAsync(userManager.UpdateAsync(user), user.Id);
+        await userManager.ResetAccessFailedCountAsync(user);
+        await userManager.SetLockoutEndDateAsync(user, null);
+        await EndAllSessionsAsync(user.Id, cancellationToken);
+
+        LogPasswordReset(logger, user.Id);
+        return Result.Success();
+    }
+
+    public async Task<Result> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await userManager.FindByIdAsync(request.UserId.ToString());
+        var token = AccountNotifier.DecodeToken(request.Token);
+        if (user is null || token is null)
+        {
+            return AuthErrors.InvalidLink;
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return Result.Success();
+        }
+
+        var result = await userManager.ConfirmEmailAsync(user, token);
+        return result.Succeeded ? Result.Success() : AuthErrors.InvalidLink;
+    }
+
+    public async Task ResendEmailConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user is not { IsActive: true, EmailConfirmed: false } || !await userManager.HasPasswordAsync(user))
+        {
+            return;
+        }
+
+        await notifier.QueueEmailConfirmationAsync(user.Id, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<Result<AuthSession>> AcceptInvitationAsync(AcceptInvitationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await userManager.FindByIdAsync(request.UserId.ToString());
+        var token = AccountNotifier.DecodeToken(request.Token);
+        if (user is not { IsActive: true } || token is null
+            || !await userManager.VerifyUserTokenAsync(user, TokenProviderNames.Invitation, TokenProviderNames.InvitationPurpose, token))
+        {
+            return AuthErrors.InvalidLink;
+        }
+
+        if (await userManager.HasPasswordAsync(user))
+        {
+            return AuthErrors.InvitationAlreadyAccepted;
+        }
+
+        var added = await userManager.AddPasswordAsync(user, request.NewPassword);
+        if (!added.Succeeded)
+        {
+            return AuthErrors.PasswordRejected([.. added.Errors.Select(e => e.Description)]);
+        }
+
+        user.EmailConfirmed = true;
+        user.LastLoginAt = timeProvider.GetUtcNow();
+        await EnsureSucceededAsync(userManager.UpdateAsync(user), user.Id);
+        sessions.Invalidate(user.Id);
+
+        LogInvitationAccepted(logger, user.Id);
+        return await IssueSessionAsync(user, cancellationToken);
+    }
+
+    private async Task<AuthSession> IssueSessionAsync(ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var (refreshToken, refreshTokenValue) = NewRefreshToken(user.Id, timeProvider.GetUtcNow());
+        db.RefreshTokens.Add(refreshToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return await BuildSessionAsync(user, refreshToken, refreshTokenValue);
+    }
+
+    private async Task EndAllSessionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.RevokeAllRefreshTokensAsync(userId, timeProvider.GetUtcNow(), cancellationToken);
+        sessions.Invalidate(userId);
     }
 
     private (RefreshToken Entity, string Value) NewRefreshToken(Guid userId, DateTimeOffset now)
@@ -226,10 +348,14 @@ public sealed partial class AuthService(
         return new AuthSession(accessToken, accessTokenExpiresAt, refreshTokenValue, refreshToken.ExpiresAt, ToUserInfo(user, roles));
     }
 
-    private Task<int> RevokeAllAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+    private static async Task EnsureSucceededAsync(Task<IdentityResult> operation, Guid userId)
+    {
+        var result = await operation;
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"Kullanıcı {userId} güncellenemedi: {string.Join(" ", result.Errors.Select(e => e.Description))}");
+        }
+    }
 
     private static UserInfo ToUserInfo(ApplicationUser user, IList<string> roles) =>
         new(user.Id, user.Email ?? string.Empty, user.FullName, [.. roles], user.MustChangePassword);
@@ -245,4 +371,13 @@ public sealed partial class AuthService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Kullanıcı {UserId} şifresini değiştirdi")]
     private static partial void LogPasswordChanged(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kullanıcı {UserId} için şifre sıfırlama bağlantısı istendi")]
+    private static partial void LogPasswordResetRequested(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kullanıcı {UserId} şifresini e-postadaki bağlantıyla sıfırladı")]
+    private static partial void LogPasswordReset(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kullanıcı {UserId} daveti kabul edip şifresini belirledi")]
+    private static partial void LogInvitationAccepted(ILogger logger, Guid userId);
 }

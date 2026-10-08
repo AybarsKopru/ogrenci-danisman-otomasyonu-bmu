@@ -10,4 +10,10 @@ public static class AppClaimTypes
 
     /// <summary>İlk girişte şifresini değiştirmemiş kullanıcının token'ında "true" olarak bulunur.</summary>
     public const string MustChangePassword = "must_change_password";
+
+    /// <summary>
+    /// Oturum damgası: kullanıcının güvenlik damgasının (SecurityStamp) özeti. Şifre değişince, hesap
+    /// pasifleşince veya roller değişince damga değişir ve eski token'lar her istekte yapılan kontrolle reddedilir.
+    /// </summary>
+    public const string SessionStamp = "sst";
 }
