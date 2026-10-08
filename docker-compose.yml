@@ -22,7 +22,15 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      # GSS Encryption Mode=Disable: Kerberos kullanılmıyor, imajda olmayan kütüphaneyi aramasın
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
+      # Anahtarlar .env'de yoksa compose hiç başlamaz (":?" sayesinde)
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY .env dosyasında tanımlı olmalı}
+      Encryption__Key: ${ENCRYPTION_KEY:?ENCRYPTION_KEY .env dosyasında tanımlı olmalı}
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+      Seed__DemoData: ${SEED_DEMO_DATA:-false}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

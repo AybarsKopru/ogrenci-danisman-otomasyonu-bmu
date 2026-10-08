@@ -1,0 +1,3 @@
+# Migration dosyaları EF Core tarafından otomatik üretilir; kod analiz kurallarına tabi tutulmaz
+[*.cs]
+generated_code = true

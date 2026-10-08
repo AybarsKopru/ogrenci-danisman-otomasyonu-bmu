@@ -84,7 +84,7 @@ ogrenci_danisman_otomasyon_projesi/
 ## Yol Haritası
 0. **Kurulum:** Docker Desktop, .NET SDK, Node.js, Git. GitHub reposu, klasör yapısı, docker-compose, CI
 1. **Backend temeli:** Domain modelleri, EF Core + migration, Identity, JWT login/refresh, rol yetkilendirme
-2. **İş kuralları:** Öğrenci/danışman CRUD, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin sınırlı alan güncellemesi
+2. **İş kuralları:** Kullanıcı hesabı açma ve e-postayla şifre sıfırlama, öğrenci/danışman CRUD, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin sınırlı alan güncellemesi
 3. **Notlar + içe/dışa aktarma:** danışman notları (aktarmayla birlikte taşınır), Excel/CSV içe aktarma, Excel/PDF dışa aktarma
 4. **Audit log + Admin dashboard API'si:** istatistikler, log listesi (filtreleme ve sayfalama)
 5. **Frontend:** Login + ilk girişte şifre değiştirme, rol bazlı menü, öğrenci listesi/detay/düzenleme, not ekranı, aktarma ekranı, toplu yükleme ekranı, admin dashboard
