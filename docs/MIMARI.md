@@ -1,0 +1,102 @@
+# Mimari ve Güvenlik Kararları
+
+Bu belge sistemin nasıl kurulduğunu ve **neden** böyle kurulduğunu özetler. Yeni bir özellik eklerken
+buradaki kurallara uyulması beklenir.
+
+## 1. Katmanlar (Clean Architecture)
+
+```
+Api  ──►  Application  ──►  Domain
+ │             ▲
+ └──► Infrastructure ──┘
+```
+
+| Katman | Sorumluluk | Örnek |
+|---|---|---|
+| **Domain** | İş varlıkları ve değişmez kurallar. Hiçbir pakete bağımlı değildir | `Student.Approve()` yalnızca onay bekleyen kaydı onaylar; TC kontrol hanesi doğrulanır |
+| **Application** | İş akışları (use case), istek/yanıt modelleri, doğrulama kuralları, kayıt bazlı yetki kontrolü | `StudentService.GetAsync`: danışman yalnızca kendi öğrencisini görür |
+| **Infrastructure** | Veritabanı, Identity, JWT, şifreleme, e-posta | `AppDbContext`, `AuthService`, `AccountNotifier` |
+| **Api** | HTTP: uç noktalar, rol politikaları, hata biçimi, güvenlik başlıkları, hız sınırı | `StudentsController` |
+
+Beklenen hatalar istisna fırlatılmadan `Result` / `Error` ile döner (`student.not_found` gibi bir kod + Türkçe mesaj);
+Api katmanı bunları HTTP yanıtına çevirir.
+
+## 2. API sözleşmesi
+- Tüm uç noktalar `/api/v1` altında. Kırıcı bir değişiklik gerekirse `/api/v2` açılır, eski sürüm bir süre korunur
+- JSON alan adları camelCase, enum'lar metin (`"PendingApproval"`), tarihler ISO 8601
+- **Hata biçimi** (RFC 9457 Problem Details): `{ type, title, status, detail, code, traceId, errors? }`
+  - `code`: frontend'in hatayı tanıması için sabit kod (ör. `student.registration_locked`)
+  - `errors`: alan bazlı doğrulama hataları (`{"personal.nationalId": ["..."]}`); form alanlarının yanında gösterilir
+  - `traceId`: aynı değer `X-Request-Id` başlığında ve sunucu loglarında bulunur; destek talebinde kullanılır
+- Listeler sayfalıdır: `?page=1&pageSize=20` (en fazla 100), yanıt `{ items, page, pageSize, totalCount, totalPages }`
+- **Eşzamanlı düzenleme koruması:** Güncellenebilen kayıtlar `version` alanı döner; güncelleme isteğinde son okunan `version`
+  gönderilir. Bu arada başkası kaydı değiştirdiyse `409 concurrency.conflict` döner (sessizce üzerine yazılmaz)
+- OpenAPI sözleşmesi `/api/openapi/v1.json` adresinde; frontend tip güvenli istemciyi buradan üretebilir
+
+## 3. Kimlik doğrulama ve oturum
+- **Access token (JWT, 15 dk)** gövdede döner, frontend bellekte tutar. **Refresh token (7 gün)** `HttpOnly + Secure +
+  SameSite=Strict` cookie'de, yalnızca `/api/v1/auth` yoluna gönderilir. JavaScript refresh token'ı okuyamaz (XSS'e karşı)
+- Refresh token **tek kullanımlıktır**; kullanılmış bir token 30 sn'den sonra tekrar gelirse çalınmış sayılır ve kullanıcının tüm oturumları kapatılır
+- Veritabanında refresh token'ın kendisi değil SHA-256 özeti tutulur
+- **Her istekte oturum kontrolü:** Token'daki oturum damgası, kullanıcının güncel güvenlik damgasıyla karşılaştırılır.
+  Hesap pasifleşince veya şifre değişince açık oturumlar token süresini beklemeden kapanır (sonuç 60 sn önbelleklenir)
+- 5 hatalı şifrede hesap 15 dk kilitlenir; kayıtlı olmayan e-postalarda da aynı süre harcanır (e-posta tahmini zorlaşır)
+- Şifre: en az 10 karakter, büyük/küçük harf ve rakam. Admin hiçbir zaman kullanıcı şifresi görmez/belirlemez:
+  personel hesapları **davet bağlantısıyla** açılır, unutulan şifre **sıfırlama bağlantısıyla** yenilenir
+- E-posta bağlantılarındaki token'lar türüne göre ayrıdır ve süreleri farklıdır: şifre sıfırlama 2 saat (tek kullanımlık),
+  e-posta doğrulama 3 gün, davet 7 gün. Bir türün token'ı diğerinde kullanılamaz
+
+## 4. Yetkilendirme
+1. **Rol politikası** (Api): uç noktaya hangi rollerin girebileceği. `[Authorize]` konulmayan uç nokta varsayılan olarak kapalıdır
+2. **Kayıt bazlı kontrol** (Application): "bu danışman bu öğrencinin **şu anki** danışmanı mı?" her istekte veritabanından sorulur.
+   Atanmamış öğrenciye erişim `403 student.access_denied` döner (öğrencinin var olup olmadığı da söylenmez)
+3. Öğrenci işlemlerinde kullanıcı kimliği her zaman token'dan alınır (`/me/...`); URL'de başkasının kimliğini yazmak mümkün değildir
+
+| İşlem | Admin | Okul Yetkilisi | Danışman | Öğrenci |
+|---|:-:|:-:|:-:|:-:|
+| Öğrenci listesi / detayı | ✔ | ✔ | Yalnızca kendi öğrencileri, TC maskeli | Yalnızca kendisi |
+| Öğrenci ekleme, düzeltme, onay/ret, akademik durum | ✔ | ✔ | ✘ | ✘ |
+| Danışman atama / aktarma | ✔ | ✔ | ✘ | ✘ |
+| İletişim/adres/veli bilgisi güncelleme | ✔ | ✔ | ✘ | Kendisi, her zaman |
+| Kimlik/okul bilgisi güncelleme | ✔ | ✔ | ✘ | Kendisi, yalnızca onaydan önce |
+| Danışman hesabı açma / düzenleme | ✔ | ✘ | Kendi ofis ve görüşme bilgileri | ✘ |
+| Kullanıcı yönetimi, fakülte/bölüm | ✔ | ✘ | ✘ | ✘ |
+
+## 5. Kişisel verilerin korunması (KVKK)
+- **Şifreli alanlar** (AES-256-GCM): TC kimlik no, danışman notları, kuyruktaki e-posta içerikleri
+- **TC arama özeti** (HMAC-SHA256, anahtarlı): şifreli TC'yi çözmeden tekrar kaydı engeller ve TC ile arama yapılabilir
+- Danışmana TC maskeli gösterilir (`12*******34`); danışmanlık için gerekmez
+- Kayıtta KVKK aydınlatma metni onaylanır; onaylanan **metin sürümü ve zamanı** saklanır. Metin değişince sürüm artırılır
+- Bilinçli olarak tutulmayan veriler: sağlık, kan grubu, engel durumu, din, anne/baba adı
+- Kayıt formunda bir çakışma olduğunda (aynı TC / e-posta) **hangi alanın** çakıştığı söylenmez: başkasının kayıtlı olup olmadığı öğrenilemez
+- API yanıtları `Cache-Control: no-store` ile döner (tarayıcı/proxy önbelleğinde kişisel veri kalmaz)
+- Loglarda kişisel veri yok: istek logları sorgu metnini (`?search=...`) içermez; nginx de sorgu metnini loglamaz
+
+## 6. Veritabanı
+- PostgreSQL 17; şema EF Core migration'larıyla yönetilir, uygulama açılışında otomatik uygulanır. Migration'lar **yalnızca eklenir**
+- Veritabanı seviyesinde garanti edilen kurallar: öğrenci başına tek aktif danışman (kısmi benzersiz indeks), benzersiz
+  TC/öğrenci no/e-posta, sınıf 0-7, reddedilen kayıtta gerekçe zorunlu
+- Eşzamanlılık: PostgreSQL `xmin` sistem sütunu sürüm olarak kullanılır
+- Türkçe: isim sütunları Türkçe sıralama kuralıyla (ICU `tr-TR`) sıralanır; arama Türkçe karakterden bağımsızdır
+  ("celik" → "Çelik") ve trigram indeksiyle hızlıdır
+- Silme yok: hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
+
+## 7. E-posta
+- Transactional outbox: e-posta, iş işlemiyle **aynı veritabanı işleminde** kuyruğa yazılır. İşlem başarısızsa e-posta da gitmez;
+  e-posta sunucusu çökerse işlem yine tamamlanır ve e-posta 1, 2, 4, 8... dk aralıklarla yeniden denenir
+- Arka plan servisi kuyruğu 5 sn'de bir işler; gönderilen e-postanın içeriği (bağlantı/token) silinir
+- Şablonlar kullanıcıdan gelen tüm değerleri HTML-encode eder (e-postaya zararlı bağlantı enjekte edilemez)
+
+## 8. Güvenlik başlıkları ve sınırlar
+- API: `Content-Security-Policy: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS (canlıda)
+- Frontend (nginx): sıkı CSP (yalnızca kendi sunucusundan script), `Permissions-Policy`
+- **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`)
+- Reverse proxy arkasında gerçek istemci IP'si `X-Forwarded-For` ile alınır; nginx istemcinin gönderdiği değeri ezer (sahtelenemez)
+- Uygulama açılışta zorunlu ayarları doğrular; eksik/zayıf anahtarla hiç başlamaz
+
+## 9. Kalite güvencesi
+- `TreatWarningsAsErrors` + .NET kod analizörleri: uyarı bırakılmaz
+- Merkezi paket yönetimi (`Directory.Packages.props`) + kilit dosyaları; bilinen açığı olan paket derlemeyi durdurur (NuGetAudit)
+- Testler gerçek PostgreSQL üzerinde (Testcontainers); her kritik kural (özellikle yetki sınırları) testle korunur
+- CI: derleme, migration kontrolü, testler, `npm audit`, Docker imajları. Dependabot haftalık güncelleme önerir
+- Loglar canlıda JSON (log toplama sistemlerine hazır), her kayıtta `traceId`

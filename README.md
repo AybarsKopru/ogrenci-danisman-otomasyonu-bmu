@@ -1,12 +1,14 @@
 # Öğrenci Danışman Otomasyon Sistemi
 
 Okul danışmanlarının sorumlu oldukları öğrencilerin bilgilerini güncel olarak takip edebildiği web platformu.
-Roller: **Admin**, **Okul Yetkilisi**, **Danışman**, **Öğrenci**. Ayrıntılı plan için [PLAN.md](PLAN.md) dosyasına bakın.
+Roller: **Admin**, **Okul Yetkilisi**, **Danışman**, **Öğrenci**. Ayrıntılı plan için [PLAN.md](PLAN.md),
+mimari ve güvenlik kararları için [docs/MIMARI.md](docs/MIMARI.md) dosyalarına bakın.
 
 ## Teknolojiler
 - **Frontend:** React + TypeScript + Vite
-- **Backend:** ASP.NET Core (.NET 10), Clean Architecture, EF Core, ASP.NET Core Identity, JWT
+- **Backend:** ASP.NET Core (.NET 10), Clean Architecture, EF Core, ASP.NET Core Identity, JWT, FluentValidation, Serilog
 - **Veritabanı:** PostgreSQL 17
+- **E-posta:** SMTP (MailKit) + outbox; yerelde Mailpit
 - **Çalıştırma:** Docker Compose
 
 ## Hızlı Başlangıç (Docker)
@@ -14,7 +16,13 @@ Roller: **Admin**, **Okul Yetkilisi**, **Danışman**, **Öğrenci**. Ayrıntıl
 cp .env.example .env      # ardından .env içindeki değerleri doldurun (aşağıya bakın)
 docker compose up --build
 ```
-Uygulama: http://localhost:8080 · API sağlık kontrolü: http://localhost:8080/api/health
+
+| Adres | Ne var? |
+|---|---|
+| http://localhost:8080 | Uygulama |
+| http://localhost:8080/api/health | API sağlık kontrolü (veritabanı dahil) |
+| http://localhost:8080/api/docs | Etkileşimli API dokümantasyonu (`.env` içinde `API_DOCS_ENABLED=true` ise) |
+| http://localhost:8025 | Mailpit: sistemin gönderdiği e-postalar (doğrulama, davet, şifre sıfırlama) |
 
 `.env` içinde doldurulması **zorunlu** değerler:
 
@@ -22,42 +30,54 @@ Uygulama: http://localhost:8080 · API sağlık kontrolü: http://localhost:8080
 |---|---|---|
 | `POSTGRES_PASSWORD` | Veritabanı şifresi | Güçlü bir şifre |
 | `JWT_SIGNING_KEY` | Giriş token'larını imzalar | `openssl rand -base64 48` |
-| `ENCRYPTION_KEY` | TC kimlik no ve danışman notlarını şifreler | `openssl rand -base64 32` |
+| `ENCRYPTION_KEY` | TC kimlik no, danışman notları ve kuyruktaki e-postaları şifreler | `openssl rand -base64 32` |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | İlk Admin hesabı (ilk girişte şifre değiştirilir) | En az 10 karakter, büyük/küçük harf ve rakam |
+
+İsteğe bağlı: `APP_PUBLIC_BASE_URL` (e-postalardaki bağlantıların adresi), `SMTP_*` (gerçek e-posta sunucusu; boşsa Mailpit),
+`REGISTRATION_EMAIL_DOMAIN` (öğrenci kaydını okul e-postasıyla sınırlar). Hepsi `.env.example` içinde açıklamalı.
 
 > ⚠️ `ENCRYPTION_KEY` kaybolursa şifreli alanlar bir daha okunamaz. Canlı ortamın anahtarını güvenli bir yerde yedekleyin.
 
 ### Demo verisi (yalnızca yerel deneme)
-`.env` içinde `SEED_DEMO_DATA=true` ve `SEED_DEMO_PASSWORD=...` verilirse ilk açılışta örnek veriler oluşur.
+`.env` içinde `SEED_DEMO_DATA=true` ve `SEED_DEMO_PASSWORD=...` verilirse ilk açılışta 2 fakülte, 3 bölüm ve aşağıdaki hesaplar oluşur.
 Tüm demo hesaplarının şifresi `SEED_DEMO_PASSWORD`'dür:
 
-| E-posta | Rol |
-|---|---|
-| `yetkili@demo.local` | Okul Yetkilisi |
-| `danisman1@demo.local`, `danisman2@demo.local` | Danışman |
-| `ogrenci1@demo.local` … `ogrenci3@demo.local` | Öğrenci |
+| E-posta | Rol | Not |
+|---|---|---|
+| `yetkili@demo.local` | Okul Yetkilisi | |
+| `danisman1@demo.local` | Danışman | Dr. Öğr. Üyesi Ayşe Yılmaz, 2 öğrencisi var |
+| `danisman2@demo.local` | Danışman | Doç. Dr. Mehmet Demir, 1 öğrencisi var |
+| `ogrenci1@demo.local` … `ogrenci3@demo.local` | Öğrenci | Onaylı, danışmanı atanmış |
+| `ogrenci4@demo.local` | Öğrenci | Kaydı Öğrenci İşleri onayını bekliyor |
 
-## API (şu ana kadar)
-| Uç nokta | Açıklama |
-|---|---|
-| `POST /api/auth/login` | E-posta + şifre ile giriş. Access token (15 dk) gövdede, refresh token httpOnly cookie'de döner |
-| `POST /api/auth/refresh` | Cookie'deki refresh token ile yeni token alır (refresh token tek kullanımlıktır, her seferinde yenilenir) |
-| `POST /api/auth/logout` | Oturumu kapatır |
-| `POST /api/auth/change-password` | Şifre değiştirme (ilk girişte zorunlu) |
-| `GET /api/auth/me` | Giriş yapmış kullanıcının bilgileri ve rolleri |
-| `GET /api/health` | Sağlık kontrolü (veritabanı bağlantısı dahil) |
+## API
+Tüm uç noktalar `/api/v1` altındadır. Hata yanıtları standart biçimdedir (RFC 9457): `{ title, status, detail, code, traceId, errors? }`.
+Ayrıntılı ve denenebilir liste için `/api/docs` sayfasına bakın.
+
+| Grup | Uç noktalar | Kim kullanır |
+|---|---|---|
+| Giriş | `POST auth/login`, `refresh`, `logout`, `change-password`, `GET auth/me` | Herkes |
+| Hesap e-postaları | `POST auth/forgot-password`, `reset-password`, `confirm-email`, `resend-confirmation`, `accept-invitation` | Herkes |
+| Kayıt | `POST registrations`, `GET legal/kvkk`, `GET faculties` | Giriş yapmadan |
+| Öğrencinin kendisi | `GET me/student`, `PUT me/student/contact`, `PUT me/student/registration`, `POST me/student/resubmit`, `GET me/student/advisor` | Öğrenci |
+| Danışmanın kendisi | `GET/PUT me/advisor` | Danışman |
+| Öğrenciler | `GET students`, `GET students/{id}` | Admin, Okul Yetkilisi, Danışman (yalnızca kendi öğrencileri) |
+| Öğrenci yönetimi | `POST students`, `PUT students/{id}`, `POST students/{id}/approve`, `reject`, `PUT students/{id}/academic-status`, `PUT students/{id}/advisor`, `GET students/{id}/advisor-history` | Admin, Okul Yetkilisi |
+| Danışmanlar | `GET advisors`, `GET advisors/{id}` · `POST advisors`, `PUT advisors/{id}` | Admin + Okul Yetkilisi · yalnızca Admin |
+| Kullanıcılar | `GET users`, `POST users`, `POST users/{id}/deactivate`, `activate`, `password-reset` | Admin |
+| Fakülte / bölüm | `POST faculties`, `PUT faculties/{id}`, `POST departments`, `PUT departments/{id}` | Admin |
 
 ## Yerel Geliştirme (Docker'sız)
-Veritabanını Docker'da, API'yi doğrudan bilgisayarda çalıştırmak için ayarlar **user-secrets** ile verilir
+Veritabanı ve Mailpit Docker'da, API doğrudan bilgisayarda çalışır. Ayarlar **user-secrets** ile verilir
 (bilgisayarınızda, proje dışında saklanır, GitHub'a gitmez):
 ```bash
-docker compose up -d db                          # sadece veritabanı
+docker compose up -d db mailpit
 
 cd backend
 dotnet user-secrets --project src/StudentAdvisory.Api set "ConnectionStrings:Default" "Host=127.0.0.1;Port=5433;Database=student_advisory;Username=student_advisory;Password=<.env'deki POSTGRES_PASSWORD>"
 dotnet user-secrets --project src/StudentAdvisory.Api set "Jwt:SigningKey" "<.env'deki JWT_SIGNING_KEY>"
 dotnet user-secrets --project src/StudentAdvisory.Api set "Encryption:Key" "<.env'deki ENCRYPTION_KEY>"
-dotnet run --project src/StudentAdvisory.Api     # http://localhost:5263
+dotnet run --project src/StudentAdvisory.Api     # http://localhost:5263 (dokümantasyon: /api/docs)
 
 # Frontend (ayrı terminalde)
 cd frontend
@@ -66,12 +86,17 @@ npm run dev                                       # http://localhost:5173
 ```
 
 ### Veritabanı şemasını değiştirmek (migration)
-Domain modelinde değişiklik yaptıktan sonra:
+Domain modelinde değişiklik yaptıktan sonra yeni bir migration eklenir (var olan migration'lar **değiştirilmez**):
 ```bash
 cd backend
 dotnet ef migrations add <DegisiklikAdi> -p src/StudentAdvisory.Infrastructure -s src/StudentAdvisory.Api -o Persistence/Migrations
 ```
-Migration'lar uygulama açılırken otomatik uygulanır. (`dotnet ef` yoksa: `dotnet tool install -g dotnet-ef`)
+Migration'lar uygulama açılırken otomatik uygulanır. Migration eklemeyi unutursanız CI kırmızı olur.
+(`dotnet ef` yoksa: `dotnet tool install -g dotnet-ef`)
+
+### NuGet paketleri
+Sürümler yalnızca `backend/Directory.Packages.props` dosyasında tanımlıdır; tüm projeler aynı sürümü kullanır.
+`packages.lock.json` dosyaları dolaylı bağımlılıkları da sabitler; paket ekleyip çıkardıktan sonra `dotnet restore` ile güncellenir ve commit'lenir.
 
 ## Testler
 ```bash
@@ -82,10 +107,11 @@ cd frontend && npm test
 ## Proje Yapısı
 ```
 backend/
-  src/StudentAdvisory.Domain          İş varlıkları (Öğrenci, Danışman, Atama, Not...), dış bağımlılık yok
-  src/StudentAdvisory.Application     Arayüzler, istek/yanıt modelleri, doğrulama kuralları
-  src/StudentAdvisory.Infrastructure  Veritabanı (EF Core), Identity, JWT, alan şifreleme, seed
-  src/StudentAdvisory.Api             HTTP uç noktaları, yetkilendirme politikaları
+  src/StudentAdvisory.Domain          İş varlıkları ve kuralları (Öğrenci, Danışman, Atama...), dış bağımlılık yok
+  src/StudentAdvisory.Application     İş akışları (servisler), istek/yanıt modelleri, doğrulama kuralları
+  src/StudentAdvisory.Infrastructure  Veritabanı (EF Core), Identity, JWT, şifreleme, e-posta, seed
+  src/StudentAdvisory.Api             HTTP uç noktaları, yetkilendirme, hata biçimi, güvenlik başlıkları, hız sınırı
   tests/StudentAdvisory.Tests         Entegrasyon ve birim testleri (xUnit + Testcontainers)
 frontend/   React uygulaması
+docs/       Mimari ve güvenlik kararları
 ```
