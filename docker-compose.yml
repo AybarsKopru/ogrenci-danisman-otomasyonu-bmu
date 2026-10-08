@@ -27,6 +27,21 @@ services:
       # Anahtarlar .env'de yoksa compose hiç başlamaz (":?" sayesinde)
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY .env dosyasında tanımlı olmalı}
       Encryption__Key: ${ENCRYPTION_KEY:?ENCRYPTION_KEY .env dosyasında tanımlı olmalı}
+      # E-postalardaki bağlantıların açılacağı adres
+      App__PublicBaseUrl: ${APP_PUBLIC_BASE_URL:-http://localhost:8080}
+      # API yalnızca nginx üzerinden erişilebilir; gerçek istemci IP'si nginx'in gönderdiği başlıktan okunur
+      ReverseProxy__Enabled: "true"
+      Api__EnableDocs: ${API_DOCS_ENABLED:-false}
+      # E-posta: varsayılan olarak yerel Mailpit (gönderilen e-postalar http://localhost:8025 adresinde görünür)
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@okul.local}
+      Email__FromName: ${EMAIL_FROM_NAME:-Öğrenci Danışman Sistemi}
+      Email__Smtp__Host: ${SMTP_HOST:-mailpit}
+      Email__Smtp__Port: ${SMTP_PORT:-1025}
+      Email__Smtp__Security: ${SMTP_SECURITY:-None}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      # Öğrenci kaydı: boş bırakılırsa her e-posta alan adı kabul edilir
+      Registration__AllowedEmailDomains__0: ${REGISTRATION_EMAIL_DOMAIN:-}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__DemoData: ${SEED_DEMO_DATA:-false}
@@ -34,6 +49,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   web:
     build: ./frontend
@@ -42,6 +59,14 @@ services:
       - "8080:8080"
     depends_on:
       - api
+
+  # Yerel geliştirme için sahte e-posta sunucusu: gönderilen e-postalar dışarı çıkmaz, web arayüzünde görünür
+  mailpit:
+    image: axllent/mailpit:v1.31.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025" # web arayüzü
+      - "127.0.0.1:1025:1025" # SMTP (Docker'sız "dotnet run" için)
 
 volumes:
   pgdata:
