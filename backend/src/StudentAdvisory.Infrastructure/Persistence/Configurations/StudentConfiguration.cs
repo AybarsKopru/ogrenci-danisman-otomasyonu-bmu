@@ -19,7 +19,7 @@ public sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         builder.Property(s => s.Nationality).HasMaxLength(2).IsFixedLength().IsRequired();
 
         // İletişim
-        builder.Property(s => s.Phone).HasMaxLength(20).IsRequired();
+        builder.Property(s => s.Phone).HasMaxLength(20); // okul sisteminden gelen kayıtlarda boş olabilir
         builder.Property(s => s.City).HasMaxLength(100);
         builder.Property(s => s.District).HasMaxLength(100);
         builder.Property(s => s.AddressLine).HasMaxLength(500);

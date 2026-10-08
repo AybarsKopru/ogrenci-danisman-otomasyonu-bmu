@@ -14,6 +14,8 @@ public interface IAppDbContext
     DbSet<Advisor> Advisors { get; }
     DbSet<AdvisorAssignment> AdvisorAssignments { get; }
     DbSet<AdvisorNote> AdvisorNotes { get; }
+    DbSet<StudentImport> StudentImports { get; }
+    DbSet<StudentImportRow> StudentImportRows { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

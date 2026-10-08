@@ -24,6 +24,7 @@ public static class ApiProblems
         StatusCodes.Status415UnsupportedMediaType => "Desteklenmeyen içerik türü.",
         StatusCodes.Status423Locked => "Hesap geçici olarak kilitli.",
         StatusCodes.Status429TooManyRequests => "Çok fazla istek gönderildi.",
+        StatusCodes.Status503ServiceUnavailable => "Bağlı bir sisteme şu anda ulaşılamıyor.",
         _ => "Beklenmeyen bir hata oluştu.",
     };
 
@@ -48,6 +49,7 @@ public static class ApiProblems
         ErrorType.NotFound => StatusCodes.Status404NotFound,
         ErrorType.Conflict => StatusCodes.Status409Conflict,
         ErrorType.Locked => StatusCodes.Status423Locked,
+        ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status500InternalServerError,
     };
 

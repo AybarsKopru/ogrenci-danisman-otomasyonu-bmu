@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using StudentAdvisory.Api.Http;
 using StudentAdvisory.Api.Security;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Application.Exports;
+using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Application.Students;
 
 namespace StudentAdvisory.Api.Controllers;
@@ -13,7 +15,11 @@ namespace StudentAdvisory.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/students")]
-public sealed class StudentsController(StudentService students, AssignmentService assignments) : ControllerBase
+public sealed class StudentsController(
+    StudentService students,
+    AssignmentService assignments,
+    StudentExportService exports,
+    StudentImportService imports) : ControllerBase
 {
     /// <summary>Öğrenci listesi (sayfalı, aranabilir, filtrelenebilir). Danışman yalnızca kendi öğrencilerini görür.</summary>
     [HttpGet]
@@ -21,6 +27,26 @@ public sealed class StudentsController(StudentService students, AssignmentServic
     [ProducesResponseType<PagedResult<StudentListItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<StudentListItemDto>>> List([FromQuery] StudentListQuery query, CancellationToken cancellationToken) =>
         this.ToActionResult(await students.ListAsync(query, cancellationToken));
+
+    /// <summary>
+    /// Öğrenci listesini Excel (xlsx) veya PDF olarak indirir; listeyle aynı filtreler kullanılır.
+    /// Danışman yalnızca kendi öğrencilerini indirir. KVKK: TC kimlik no ve veli bilgileri dosyaya yazılmaz.
+    /// </summary>
+    [HttpGet("export")]
+    [Authorize(Policy = Policies.ViewStudents)]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/pdf")]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Export([FromQuery] StudentExportQuery query, CancellationToken cancellationToken)
+    {
+        var result = await exports.ExportAsync(query, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return this.Failure(result.Error!);
+        }
+
+        var file = result.Value;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 
     /// <summary>Öğrenci detayı. Danışmana TC kimlik no maskeli gösterilir.</summary>
     [HttpGet("{id:guid}")]
@@ -82,6 +108,17 @@ public sealed class StudentsController(StudentService students, AssignmentServic
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdvisorRef>> AssignAdvisor(Guid id, AssignAdvisorRequest request, CancellationToken cancellationToken) =>
         this.ToActionResult(await assignments.AssignAsync(id, request, cancellationToken));
+
+    /// <summary>
+    /// Öğrencinin bilgilerini okulun öğrenci bilgi sistemindeki kayıtla karşılaştırır. Öğrencinin kendi yaptığı
+    /// kaydı onaylamadan önce bilgilerin doğruluğunu kontrol etmek için kullanılır.
+    /// </summary>
+    [HttpGet("{id:guid}/registry-match")]
+    [Authorize(Policy = Policies.ManageStudents)]
+    [ProducesResponseType<RegistryMatchDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RegistryMatchDto>> RegistryMatch(Guid id, CancellationToken cancellationToken) =>
+        this.ToActionResult(await imports.MatchStudentAsync(id, cancellationToken));
 
     /// <summary>Öğrencinin danışman atama/aktarma geçmişi (en yeni önce).</summary>
     [HttpGet("{id:guid}/advisor-history")]

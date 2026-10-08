@@ -77,7 +77,8 @@ internal static class StudentMapper
                     .. student.Guardians
                         .OrderBy(g => g.DisplayOrder)
                         .Select(g => new GuardianDto(g.Id, g.Relationship, g.FullName, g.Phone, g.Email, g.IsEmergencyContact)),
-                ]),
+                ],
+                student.IsContactInfoComplete),
             student.AcademicStatus,
             new RegistrationInfoDto(
                 student.RegistrationStatus,

@@ -25,21 +25,15 @@ public sealed class StudentService(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var students = db.Students.AsNoTracking();
-        if (!currentUser.IsStaff)
+        var students = db.VisibleTo(currentUser);
+        if (students is null)
         {
-            if (!currentUser.IsInRole(Roles.Advisor))
-            {
-                return StudentErrors.AccessDenied;
-            }
-
-            // Danışman: yalnızca şu an kendisine atanmış öğrenciler
-            var userId = currentUser.RequiredUserId;
-            students = students.Where(s => db.AdvisorAssignments.Any(a => a.StudentId == s.Id && a.EndedAt == null && a.Advisor!.UserId == userId));
+            return StudentErrors.AccessDenied;
         }
 
-        students = ApplyFilters(students, query);
-        students = ApplySort(students, query.Sort);
+        students = students
+            .ApplyFilter(db, query, nationalIdIndex, allowNationalIdSearch: currentUser.IsStaff)
+            .ApplySort(query.Sort);
 
         var page = await students
             .Select(s => new StudentListRow(
@@ -299,80 +293,6 @@ public sealed class StudentService(
         }
 
         return StudentErrors.AccessDenied;
-    }
-
-    private IQueryable<Student> ApplyFilters(IQueryable<Student> students, StudentListQuery query)
-    {
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim();
-            if (currentUser.IsStaff && TurkishNationalId.IsValid(term))
-            {
-                // TC şifreli saklandığı için anahtarlı özeti üzerinden birebir eşleşme aranır
-                var hash = nationalIdIndex.Compute(term);
-                students = students.Where(s => s.NationalIdHash == hash);
-            }
-            else
-            {
-                var pattern = LikePattern.Contains(SearchText.Fold(term));
-                students = students.Where(s => EF.Functions.Like(s.SearchText, pattern, LikePattern.EscapeCharacter));
-            }
-        }
-
-        if (query.FacultyId is { } facultyId)
-        {
-            students = students.Where(s => s.Department!.FacultyId == facultyId);
-        }
-
-        if (query.DepartmentId is { } departmentId)
-        {
-            students = students.Where(s => s.DepartmentId == departmentId);
-        }
-
-        if (query.ClassYear is { } classYear)
-        {
-            students = students.Where(s => s.ClassYear == classYear);
-        }
-
-        if (query.AcademicStatus is { } academicStatus)
-        {
-            students = students.Where(s => s.AcademicStatus == academicStatus);
-        }
-
-        if (query.RegistrationStatus is { } registrationStatus)
-        {
-            students = students.Where(s => s.RegistrationStatus == registrationStatus);
-        }
-
-        if (query.AdvisorId is { } advisorId)
-        {
-            students = students.Where(s => db.AdvisorAssignments.Any(a => a.StudentId == s.Id && a.EndedAt == null && a.AdvisorId == advisorId));
-        }
-
-        if (query.HasAdvisor is { } hasAdvisor)
-        {
-            students = students.Where(s => db.AdvisorAssignments.Any(a => a.StudentId == s.Id && a.EndedAt == null) == hasAdvisor);
-        }
-
-        return students;
-    }
-
-    private static IQueryable<Student> ApplySort(IQueryable<Student> students, string? sort)
-    {
-        var ordered = sort switch
-        {
-            "-name" => students.OrderByDescending(s => s.LastName).ThenByDescending(s => s.FirstName),
-            "studentNumber" => students.OrderBy(s => s.StudentNumber),
-            "-studentNumber" => students.OrderByDescending(s => s.StudentNumber),
-            "submittedAt" => students.OrderBy(s => s.SubmittedAt),
-            "-submittedAt" => students.OrderByDescending(s => s.SubmittedAt),
-            "classYear" => students.OrderBy(s => s.ClassYear).ThenBy(s => s.LastName),
-            "-classYear" => students.OrderByDescending(s => s.ClassYear).ThenBy(s => s.LastName),
-            _ => students.OrderBy(s => s.LastName).ThenBy(s => s.FirstName),
-        };
-
-        // Aynı değerli kayıtlarda sayfalar arası tutarlı sıra için
-        return ordered.ThenBy(s => s.Id);
     }
 
     private sealed record AdvisorRow(Guid Id, AcademicTitle Title, string FirstName, string LastName, string Email);

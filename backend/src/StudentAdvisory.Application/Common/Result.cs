@@ -10,6 +10,9 @@ public enum ErrorType
     NotFound,
     Conflict,
     Locked,
+
+    /// <summary>Dış bir sisteme (ör. okul öğrenci bilgi sistemi) ulaşılamadı.</summary>
+    Unavailable,
 }
 
 /// <summary>
@@ -36,6 +39,8 @@ public sealed record Error(ErrorType Type, string Code, string Message)
     public static Error Conflict(string code, string message) => new(ErrorType.Conflict, code, message);
 
     public static Error Locked(string code, string message) => new(ErrorType.Locked, code, message);
+
+    public static Error Unavailable(string code, string message) => new(ErrorType.Unavailable, code, message);
 }
 
 /// <summary>
