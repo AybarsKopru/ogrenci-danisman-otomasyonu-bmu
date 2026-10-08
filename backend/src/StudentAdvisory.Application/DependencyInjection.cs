@@ -2,6 +2,7 @@ using System.Globalization;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using StudentAdvisory.Application.Admin;
 using StudentAdvisory.Application.Advisors;
 using StudentAdvisory.Application.Exports;
 using StudentAdvisory.Application.Notes;
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<StudentImportPlanner>();
         services.AddScoped<StudentImportProcessor>();
         services.AddScoped<StudentImportRowApplier>();
+        services.AddScoped<DashboardService>();
+        services.AddScoped<AuditLogService>();
 
         return services;
     }

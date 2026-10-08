@@ -75,6 +75,7 @@ Ayrıntılı ve denenebilir liste için `/api/docs` sayfasına bakın.
 | Danışmanlar | `GET advisors`, `GET advisors/{id}` · `POST advisors`, `PUT advisors/{id}` | Admin + Okul Yetkilisi · yalnızca Admin |
 | Kullanıcılar | `GET users`, `POST users`, `POST users/{id}/deactivate`, `activate`, `password-reset` | Admin |
 | Fakülte / bölüm | `POST faculties`, `PUT faculties/{id}`, `POST departments`, `PUT departments/{id}` | Admin |
+| Admin paneli | `GET admin/dashboard`, `GET admin/audit-logs` (tarih, kategori, işlem, tablo, kullanıcı, öğrenciye göre filtre), `GET admin/audit-logs/{id}` | Admin |
 
 ## Yerel Geliştirme (Docker'sız)
 Veritabanı ve Mailpit Docker'da, API doğrudan bilgisayarda çalışır. Ayarlar **user-secrets** ile verilir

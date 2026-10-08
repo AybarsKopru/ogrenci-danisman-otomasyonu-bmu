@@ -14,7 +14,7 @@ using StudentAdvisory.Infrastructure.Security;
 
 namespace StudentAdvisory.Infrastructure.Persistence;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IFieldEncryptor fieldEncryptor)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IFieldEncryptor fieldEncryptor, IAuditContext auditContext)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IAppDbContext, IDataProtectionKeyContext
 {
     /// <summary>Türkçe sıralama kuralının (ICU) veritabanındaki adı.</summary>
@@ -35,6 +35,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IFieldE
 
     /// <summary>ASP.NET Core Data Protection anahtarları (şifre sıfırlama/davet bağlantıları yeniden başlatmada geçerli kalsın diye).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>Otomatik log kayıtlarında kullanılan bağlam (işlemi yapan kullanıcı, IP).</summary>
+    internal IAuditContext AuditContext => auditContext;
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default) =>
         Database.BeginTransactionAsync(cancellationToken);

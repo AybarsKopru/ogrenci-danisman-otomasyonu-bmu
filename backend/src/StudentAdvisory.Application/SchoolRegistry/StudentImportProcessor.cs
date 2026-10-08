@@ -20,6 +20,7 @@ public sealed partial class StudentImportProcessor(
     ISchoolRegistryClient registry,
     StudentImportPlanner planner,
     IServiceScopeFactory scopeFactory,
+    IAuditContext auditContext,
     IOptions<ImportOptions> options,
     TimeProvider timeProvider,
     ILogger<StudentImportProcessor> logger)
@@ -44,6 +45,9 @@ public sealed partial class StudentImportProcessor(
         {
             return false;
         }
+
+        // Arka plandaki değişiklikler, aktarımı isteyen / onaylayan kişi adına log'a yazılır
+        auditContext.ActAs(job.CommitRequestedByUserId ?? job.RequestedByUserId);
 
         if (job.Status == ImportStatus.Pending)
         {
@@ -149,6 +153,7 @@ public sealed partial class StudentImportProcessor(
         {
             // Her satır kendi kapsamında (ayrı veritabanı bağlamı ve işlem) uygulanır: hata diğer satırları etkilemez
             await using var scope = scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<IAuditContext>().ActAs(committedBy);
             var applier = scope.ServiceProvider.GetRequiredService<StudentImportRowApplier>();
             var result = await applier.ApplyAsync(record, reference, committedBy, cancellationToken);
 

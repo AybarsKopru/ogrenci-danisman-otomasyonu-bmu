@@ -18,6 +18,7 @@ public sealed class StudentExportService(
     INationalIdIndex nationalIdIndex,
     IStudentExportRenderer renderer,
     IOptions<ExportOptions> options,
+    IAuditLog auditLog,
     TimeProvider timeProvider)
 {
     public async Task<Result<ExportFile>> ExportAsync(StudentExportQuery query, CancellationToken cancellationToken)
@@ -82,6 +83,16 @@ public sealed class StudentExportService(
                     r.Email,
                     r.Advisor is null ? null : $"{r.Advisor.Title.ToDisplayName()} {r.Advisor.FirstName} {r.Advisor.LastName}")),
             ]);
+
+        // Toplu kişisel veri çıkışı: kim, hangi biçimde, hangi filtreyle, kaç öğrenci
+        await auditLog.WriteAsync(
+            new AuditEvent(
+                AuditCategory.DataAccess,
+                AuditActions.StudentsExported,
+                "Students",
+                "export",
+                Details: new { format = query.Format.ToString(), rowCount = document.Rows.Count, filters = document.FilterSummary }),
+            cancellationToken);
 
         var date = TurkeyTime.ToLocal(generatedAt).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return query.Format == ExportFormat.Pdf

@@ -16,6 +16,7 @@ public interface IAppDbContext
     DbSet<AdvisorNote> AdvisorNotes { get; }
     DbSet<StudentImport> StudentImports { get; }
     DbSet<StudentImportRow> StudentImportRows { get; }
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
@@ -52,7 +53,14 @@ public interface IIdentityService
     Task<IReadOnlyDictionary<Guid, UserAccountSummary>> FindManyAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
     Task SetFullNameAsync(Guid userId, string fullName, CancellationToken cancellationToken);
+
+    /// <summary>Admin paneli için hesap istatistikleri.</summary>
+    Task<UserStatistics> GetStatisticsAsync(CancellationToken cancellationToken);
 }
+
+/// <param name="PendingInvitation">Hesabı açılmış ama davet bağlantısıyla henüz şifresini belirlememiş kullanıcılar.</param>
+/// <param name="LockedOut">Hatalı şifre denemeleri nedeniyle şu an kilitli hesaplar.</param>
+public sealed record UserStatistics(int Total, int Active, int Inactive, int PendingInvitation, int LockedOut, IReadOnlyDictionary<string, int> ByRole);
 
 /// <summary>
 /// Hesapla ilgili e-postaları gönderim kuyruğuna (outbox) ekler. E-postalar çağıranın

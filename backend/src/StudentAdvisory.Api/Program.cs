@@ -39,6 +39,7 @@ builder.Services.AddApiDocumentation();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<IAuditContext, HttpAuditContext>();
 
 // --- HTTP / JSON ---
 builder.Services.AddControllers(options =>

@@ -364,6 +364,11 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
                         .HasColumnType("character varying(45)");
@@ -379,6 +384,9 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("SubjectStudentId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TableName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -387,16 +395,24 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("Timestamp")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SubjectStudentId");
 
                     b.HasIndex("Timestamp");
 
                     b.HasIndex("UserId");
 
                     b.HasIndex("TableName", "RecordId");
+
+                    b.HasIndex("Category", "Action", "Timestamp");
 
                     b.ToTable("AuditLogs");
                 });

@@ -98,7 +98,7 @@ ogrenci_danisman_otomasyon_projesi/
 1. **Backend temeli:** Domain modelleri, EF Core + migration, Identity, JWT login/refresh, rol yetkilendirme
 2. **İş kuralları:** Öğrencinin kendi kaydı (e-posta doğrulama + onay akışı), personel hesapları (davet bağlantısı), e-postayla şifre sıfırlama, öğrenci/danışman/fakülte/bölüm yönetimi, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin kendi bilgilerini güncellemesi
 3. **Notlar + içe/dışa aktarma:** danışman notları (aktarmayla birlikte taşınır), okul öğrenci bilgi sisteminden aktarım (şimdilik deneme verisi), Excel/PDF dışa aktarma
-4. **Audit log + Admin dashboard API'si:** istatistikler, log listesi (filtreleme ve sayfalama)
+4. **Audit log + Admin dashboard API'si:** otomatik ve değiştirilemez log (veri değişiklikleri, güvenlik olayları, kişisel veri erişimi), istatistikler, log listesi (filtreleme ve sayfalama)
 5. **Frontend:** Login + ilk girişte şifre değiştirme, rol bazlı menü, öğrenci listesi/detay/düzenleme, not ekranı, aktarma ekranı, toplu yükleme ekranı, admin dashboard
 6. **Güvenlik sertleştirme + testler:** Playwright E2E testleri, güvenlik taraması, yük testi (güvenlik başlıkları ve rate limit Aşama 2'de eklendi)
 7. **Deploy:** Neon + Render + Vercel, canlı test
