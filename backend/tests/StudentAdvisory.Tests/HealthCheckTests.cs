@@ -1,16 +1,17 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
+using StudentAdvisory.Tests.Fixtures;
 
 namespace StudentAdvisory.Tests;
 
-public class HealthCheckTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+[Collection(ApiTestGroup.Name)]
+public class HealthCheckTests(ApiFactory factory)
 {
     [Fact]
-    public async Task HealthEndpoint_ReturnsOk()
+    public async Task HealthEndpoint_WithDatabaseUp_ReturnsOkWithoutLogin()
     {
-        var client = factory.CreateClient();
+        using var client = factory.CreateApiClient();
 
-        var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative));
+        using var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
