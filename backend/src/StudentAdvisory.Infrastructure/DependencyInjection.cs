@@ -7,13 +7,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using StudentAdvisory.Application.Auth;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Application.Exports;
 using StudentAdvisory.Application.Registration;
+using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Application.Users;
 using StudentAdvisory.Infrastructure.Authentication;
 using StudentAdvisory.Infrastructure.Email;
+using StudentAdvisory.Infrastructure.Exports;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
 using StudentAdvisory.Infrastructure.Persistence.Seeding;
+using StudentAdvisory.Infrastructure.SchoolRegistry;
 using StudentAdvisory.Infrastructure.Security;
 
 namespace StudentAdvisory.Infrastructure;
@@ -92,6 +96,14 @@ public static class DependencyInjection
         services.AddScoped<EmailOutboxDispatcher>();
         services.AddHostedService<EmailOutboxWorker>();
 
+        // --- Okul öğrenci bilgi sistemi bağlantısı ve aktarım işleyicisi ---
+        // Şimdilik deneme verisi; okulun API'si bağlanınca SchoolRegistry:Provider ile HTTP uygulaması seçilecek
+        services.AddSingleton<ISchoolRegistryClient, MockSchoolRegistryClient>();
+        services.AddHostedService<StudentImportWorker>();
+
+        // --- Dışa aktarma (Excel / PDF) ---
+        services.AddSingleton<IStudentExportRenderer, StudentExportRenderer>();
+
         services.AddScoped<DatabaseInitializer>();
         return services;
     }
@@ -135,6 +147,21 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.SectionName);
+
+        services.AddOptions<SchoolRegistryOptions>()
+            .BindConfiguration(SchoolRegistryOptions.SectionName)
+            .Validate(o => Enum.IsDefined(o.Provider), "SchoolRegistry:Provider geçersiz. Şu an yalnızca 'Mock' (deneme verisi) destekleniyor.")
+            .ValidateOnStart();
+
+        services.AddOptions<ImportOptions>()
+            .BindConfiguration(ImportOptions.SectionName)
+            .Validate(o => o.ReviewWindowMinutes > 0 && o.MaxRows > 0 && o.WorkerPollIntervalSeconds > 0, "Imports ayarları pozitif olmalı.")
+            .ValidateOnStart();
+
+        services.AddOptions<ExportOptions>()
+            .BindConfiguration(ExportOptions.SectionName)
+            .Validate(o => o.MaxRows > 0, "Export:MaxRows pozitif olmalı.")
+            .ValidateOnStart();
 
         services.Configure<PasswordResetTokenProviderOptions>(_ => { });
         services.Configure<EmailConfirmationTokenProviderOptions>(_ => { });

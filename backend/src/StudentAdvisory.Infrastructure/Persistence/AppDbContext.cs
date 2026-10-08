@@ -27,6 +27,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IFieldE
     public DbSet<Advisor> Advisors => Set<Advisor>();
     public DbSet<AdvisorAssignment> AdvisorAssignments => Set<AdvisorAssignment>();
     public DbSet<AdvisorNote> AdvisorNotes => Set<AdvisorNote>();
+    public DbSet<StudentImport> StudentImports => Set<StudentImport>();
+    public DbSet<StudentImportRow> StudentImportRows => Set<StudentImportRow>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
@@ -76,7 +78,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IFieldE
         // Hassas alanlar veritabanına şifreli yazılır, okunurken otomatik çözülür
         ValueConverter encrypted = new EncryptedStringConverter(fieldEncryptor);
         builder.Entity<Student>().Property(s => s.NationalId).HasConversion(encrypted);
+        builder.Entity<AdvisorNote>().Property(n => n.Subject).HasConversion(encrypted);
         builder.Entity<AdvisorNote>().Property(n => n.Content).HasConversion(encrypted);
+        builder.Entity<StudentImportRow>().Property(r => r.Payload).HasConversion(encrypted);
         builder.Entity<OutboxEmail>().Property(e => e.HtmlBody).HasConversion(encrypted);
         builder.Entity<OutboxEmail>().Property(e => e.TextBody).HasConversion(encrypted);
     }

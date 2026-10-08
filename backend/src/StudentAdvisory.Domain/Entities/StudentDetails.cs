@@ -19,7 +19,7 @@ public sealed record SchoolDetails(
 
 /// <summary>İletişim ve adres bilgileri. Öğrenci her zaman güncelleyebilir.</summary>
 public sealed record ContactDetails(
-    string Phone,
+    string? Phone,
     string? City,
     string? District,
     string? AddressLine,

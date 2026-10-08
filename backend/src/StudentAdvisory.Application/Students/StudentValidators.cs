@@ -86,14 +86,17 @@ public sealed class GuardianInputValidator : AbstractValidator<GuardianInput>
 
 public sealed class ContactInfoInputValidator : AbstractValidator<ContactInfoInput>
 {
+    /// <summary>Formlarda en az bir veli/yakın zorunludur (okul sisteminden gelen kayıtlarda boş olabilir).</summary>
+    public const int MinGuardians = 1;
+
     public ContactInfoInputValidator(IValidator<AddressInput> address, IValidator<GuardianInput> guardian)
     {
         RuleFor(x => x.Phone).Phone().WithName("Telefon");
         RuleFor(x => x.Address).NotNull().SetValidator(address).WithName("Adres");
         RuleFor(x => x.Guardians)
             .NotNull()
-            .Must(list => list is { Count: >= Student.MinGuardians and <= Student.MaxGuardians })
-            .WithMessage($"En az {Student.MinGuardians}, en fazla {Student.MaxGuardians} veli / yakın bilgisi girilmeli.")
+            .Must(list => list is { Count: >= MinGuardians and <= Student.MaxGuardians })
+            .WithMessage($"En az {MinGuardians}, en fazla {Student.MaxGuardians} veli / yakın bilgisi girilmeli.")
             .WithName("Veliler");
         RuleForEach(x => x.Guardians).SetValidator(guardian);
     }
@@ -159,21 +162,9 @@ public sealed class AssignAdvisorRequestValidator : AbstractValidator<AssignAdvi
 
 public sealed class StudentListQueryValidator : AbstractValidator<StudentListQuery>
 {
-    public static readonly IReadOnlySet<string> SortOptions = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "name", "-name", "studentNumber", "-studentNumber", "submittedAt", "-submittedAt", "classYear", "-classYear",
-    };
-
     public StudentListQueryValidator()
     {
         this.AddPagingRules();
-        RuleFor(x => x.Search).MaximumLength(100).WithName("Arama");
-        RuleFor(x => x.ClassYear).InclusiveBetween(0, Student.MaxClassYear).WithName("Sınıf");
-        RuleFor(x => x.AcademicStatus).IsInEnum().WithName("Akademik durum");
-        RuleFor(x => x.RegistrationStatus).IsInEnum().WithName("Kayıt durumu");
-        RuleFor(x => x.Sort)
-            .Must(sort => sort is null || SortOptions.Contains(sort))
-            .WithMessage($"Geçersiz sıralama. Kullanılabilir: {string.Join(", ", SortOptions)}")
-            .WithName("Sıralama");
+        Include(new StudentFilterValidator());
     }
 }

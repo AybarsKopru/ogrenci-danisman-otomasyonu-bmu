@@ -7,7 +7,7 @@ Okuldaki danışman hocalar, sorumlu oldukları öğrencilerin kayıt sırasınd
 | Rol | Yapabildikleri |
 |---|---|
 | **Admin** | Okul Yetkilisinin yapabildiği her şey + kullanıcı hesapları (açma, pasifleştirme, şifre sıfırlama bağlantısı), fakülte/bölüm tanımları, danışman hesapları, log dashboard'u |
-| **Okul Yetkilisi** | Öğrenci kayıtlarını onaylar/reddeder, öğrenci ekler (elle veya Excel/CSV) ve tüm bilgilerini düzeltir, akademik durumu değiştirir (aktif/kayıt dondurdu/mezun/ayrıldı), öğrenci ↔ danışman atama/aktarma yapar. Sistem ayarlarına ve kullanıcı rollerine dokunamaz |
+| **Okul Yetkilisi** | Öğrenci kayıtlarını onaylar/reddeder, öğrenci ekler (elle veya okulun öğrenci bilgi sisteminden aktararak) ve tüm bilgilerini düzeltir, akademik durumu değiştirir (aktif/kayıt dondurdu/mezun/ayrıldı), öğrenci ↔ danışman atama/aktarma yapar. Sistem ayarlarına ve kullanıcı rollerine dokunamaz |
 | **Danışman** | Yalnızca şu an kendisine atanmış öğrencileri görür (TC maskeli), not alır (Aşama 3), kendi ofis/görüşme saatlerini günceller. Öğrenci bilgisini değiştiremez, öğrenci alamaz veya aktaramaz |
 | **Öğrenci** | Sisteme kendisi kayıt olur, kendi bilgilerini görür ve günceller, danışmanının iletişim bilgilerini görür |
 
@@ -20,12 +20,13 @@ Kurallar:
 - Giriş: e-posta + şifre. Şifre sıfırlama e-postayla yapılır. Hesap pasifleştirilince veya şifre değişince açık oturumlar anında kapanır
 
 ## Özellikler (ilk sürüm)
-- Öğrenci ekleme: tek tek formla veya **Excel/CSV toplu yükleme** (önce önizleme ve hata raporu gösterilir, sonra kaydedilir)
+- Öğrenci ekleme: tek tek formla veya **okulun öğrenci bilgi sisteminden aktarım** (okulun verdiği API anahtarıyla web servisi üzerinden; önce önizleme ve hata raporu gösterilir, Öğrenci İşleri onaylayınca uygulanır). API anahtarı gelene kadar deneme verisi (mock) kullanılır
+- Öğrencinin kendi yaptığı kayıt, onaylanmadan önce okul sistemindeki kayıtla karşılaştırılabilir
 - Öğrenci bilgisi güncelleme: Admin/Yetkili tüm alanları, öğrenci yukarıdaki kurallara göre kendi alanlarını günceller; danışman yalnızca görüntüler
-- **Danışman notları / görüşme notları:** Danışman her öğrenci için ayrı notlar tutar (tarih, tür: görüşme/genel, içerik)
+- **Danışman notları / görüşme notları:** Danışman her öğrenci için ayrı notlar tutar (tür: yüz yüze / çevrim içi / telefon / e-posta görüşmesi veya genel not, görüşme tarihi, konu, içerik). Notu yalnızca yazan danışman düzenler/siler; silinen not iz olarak saklanır
   - Notlar öğrenciye bağlıdır. Öğrenci aktarılınca notlar da **yeni danışmana geçer**, eski danışman artık göremez
   - Notları yalnızca öğrencinin **o anki danışmanı** okur. Öğrenci kendi hakkındaki notları göremez. Admin not içeriğini okuyamaz, sadece log'da "not eklendi" kaydını görür
-- **Dışa aktarma:** Danışman kendi öğrenci listesini Excel (ClosedXML) ve PDF (QuestPDF) olarak indirebilir. Admin/Yetkili tüm listeyi indirebilir
+- **Dışa aktarma:** Danışman kendi öğrenci listesini Excel (ClosedXML) ve PDF (QuestPDF) olarak indirebilir. Admin/Yetkili tüm listeyi (filtreli) indirebilir. KVKK: dosyalara TC ve veli bilgisi yazılmaz, her dosyada KVKK uyarısı bulunur
 - Admin dashboard: kullanıcı/öğrenci/danışman sayıları, son aktarmalar, audit log listesi (filtre ve sayfalama)
 
 ## Teknoloji Seçimi
@@ -63,9 +64,10 @@ Kurallar:
 - `StudentGuardians`: öğrenci başına 1-4 veli / yakın: yakınlık (anne, baba, vasi...), ad soyad, telefon, e-posta, acil durum kişisi mi
 - `Advisors`: UserId, kurumsal e-posta, akademik unvan (Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi...), ad, soyad, bölüm, ofis telefonu, ofis yeri, görüşme saatleri
 - `OutboxEmails`: gönderilecek e-postalar (içerik şifreli, gönderilince silinir)
+- `StudentImports` / `StudentImportRows`: okul sisteminden yapılan aktarımlar; kim istedi/onayladı, her satırın işlemi ve sonucu. Okuldan gelen ham veri (TC içerir) şifreli tutulur ve aktarım bitince silinir
 - KVKK gereği bilinçli olarak **tutulmayan** veriler: sağlık bilgisi, kan grubu, engel durumu, din, anne/baba adı (veli kaydı yeterli)
 - `AdvisorAssignments`: StudentId, AdvisorId, başlangıç tarihi, bitiş tarihi, AssignedBy, gerekçe. **Aktarma geçmişi buradan izlenir.** Bir öğrencinin aynı anda yalnızca bir aktif kaydı olabilir
-- `AdvisorNotes`: StudentId, AuthorAdvisorId, tür (görüşme/genel), görüşme tarihi, içerik (şifreli), oluşturulma/güncellenme zamanı. Erişim: öğrencinin aktif danışmanı
+- `AdvisorNotes`: StudentId, AuthorAdvisorId, tür, görüşme tarihi, konu ve içerik (ikisi de şifreli), silindi bilgisi, oluşturulma/güncellenme zamanı. Erişim: öğrencinin aktif danışmanı
 - `AuditLogs`: UserId, işlem, tablo, kayıt id, eski/yeni değer (JSON), IP, zaman
 
 ## Klasör Yapısı
@@ -95,7 +97,7 @@ ogrenci_danisman_otomasyon_projesi/
 0. **Kurulum:** Docker Desktop, .NET SDK, Node.js, Git. GitHub reposu, klasör yapısı, docker-compose, CI
 1. **Backend temeli:** Domain modelleri, EF Core + migration, Identity, JWT login/refresh, rol yetkilendirme
 2. **İş kuralları:** Öğrencinin kendi kaydı (e-posta doğrulama + onay akışı), personel hesapları (davet bağlantısı), e-postayla şifre sıfırlama, öğrenci/danışman/fakülte/bölüm yönetimi, atama ve aktarma (Admin + Okul Yetkilisi), danışmanın sadece kendi öğrencisini görmesi, öğrencinin kendi bilgilerini güncellemesi
-3. **Notlar + içe/dışa aktarma:** danışman notları (aktarmayla birlikte taşınır), Excel/CSV içe aktarma, Excel/PDF dışa aktarma
+3. **Notlar + içe/dışa aktarma:** danışman notları (aktarmayla birlikte taşınır), okul öğrenci bilgi sisteminden aktarım (şimdilik deneme verisi), Excel/PDF dışa aktarma
 4. **Audit log + Admin dashboard API'si:** istatistikler, log listesi (filtreleme ve sayfalama)
 5. **Frontend:** Login + ilk girişte şifre değiştirme, rol bazlı menü, öğrenci listesi/detay/düzenleme, not ekranı, aktarma ekranı, toplu yükleme ekranı, admin dashboard
 6. **Güvenlik sertleştirme + testler:** Playwright E2E testleri, güvenlik taraması, yük testi (güvenlik başlıkları ve rate limit Aşama 2'de eklendi)

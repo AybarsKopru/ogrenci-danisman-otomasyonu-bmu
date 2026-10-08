@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
@@ -28,6 +30,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
     public TestData Data => new(this);
+
+    /// <summary>Okul öğrenci bilgi sistemi yerine geçen, içeriğini testlerin belirlediği sahte sistem.</summary>
+    public FakeSchoolRegistry Registry { get; } = new();
 
     public Task InitializeAsync() => _database.StartAsync();
 
@@ -55,6 +60,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Hız sınırı testleri kendi düşük sınırlı örneklerini açar; diğer testler takılmasın
         builder.UseSetting("RateLimiting:AuthPermitLimit", "100000");
         builder.UseSetting("RateLimiting:GlobalPermitLimitPerMinute", "100000");
+
+        // Aktarım işleri arka planda değil, testlerde ProcessImportsAsync ile elle çalıştırılır
+        builder.UseSetting("Imports:WorkerEnabled", "false");
+        builder.ConfigureTestServices(services => services.AddSingleton<ISchoolRegistryClient>(Registry));
+    }
+
+    /// <summary>Bekleyen aktarım işlerini (önizleme, uygulama) arka plan işleyicisi gibi sırayla çalıştırır.</summary>
+    public async Task ProcessImportsAsync()
+    {
+        bool processed;
+        do
+        {
+            await using var scope = Services.CreateAsyncScope();
+            processed = await scope.ServiceProvider.GetRequiredService<StudentImportProcessor>().ProcessNextAsync(CancellationToken.None);
+        }
+        while (processed);
     }
 
     /// <summary>Cookie'leri otomatik yönetmeyen istemci: testler refresh token'ı açıkça gönderir.</summary>

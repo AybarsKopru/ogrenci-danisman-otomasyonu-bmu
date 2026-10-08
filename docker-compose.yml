@@ -42,6 +42,10 @@ services:
       Email__Smtp__Password: ${SMTP_PASSWORD:-}
       # Öğrenci kaydı: boş bırakılırsa her e-posta alan adı kabul edilir
       Registration__AllowedEmailDomains__0: ${REGISTRATION_EMAIL_DOMAIN:-}
+      # Okul öğrenci bilgi sistemi: şimdilik deneme verisi (Mock); API anahtarı gelince doldurulacak
+      SchoolRegistry__Provider: ${SCHOOL_REGISTRY_PROVIDER:-Mock}
+      SchoolRegistry__BaseUrl: ${SCHOOL_REGISTRY_BASE_URL:-}
+      SchoolRegistry__ApiKey: ${SCHOOL_REGISTRY_API_KEY:-}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__DemoData: ${SEED_DEMO_DATA:-false}

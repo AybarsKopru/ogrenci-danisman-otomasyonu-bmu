@@ -27,16 +27,16 @@ Mimari ve güvenlik kuralları (yeni kod bunlara uymalı): @docs/MIMARI.md
 - Migration komutu ve demo hesapları README'de.
 
 ## Sonraki aşamalar için alınmış kararlar
-- Aşama 3: Not erişimi = öğrencinin O ANKİ danışmanı (`IsCurrentAdvisorAsync` hazır). Notlar şifreli (`AdvisorNote.Content`). Excel/CSV içe aktarma `StudentService.CreateAsync` kurallarını (TC/numara benzersizliği, davet e-postası) kullanmalı; nginx gövde sınırı 10 MB.
-- Aşama 4: Audit log interceptor'ı (tablo hazır). Personelin tam TC görüntülemesi de loglanmalı. AuditLogs için UPDATE/DELETE'i engelleyen DB trigger'ı.
-- Aşama 5: Frontend sayfa yolları e-posta bağlantılarıyla uyumlu olmalı: `/giris`, `/eposta-dogrula?userId=&token=`, `/sifre-sifirla?userId=&token=`, `/davet?userId=&token=`. Tipli API istemcisi `/api/openapi/v1.json`'dan üretilebilir. Güncellemelerde `version` geri gönderilmeli, `409 concurrency.conflict` kullanıcıya gösterilmeli.
+- Okul öğrenci bilgi sistemi: öğrenci yükleme Excel/CSV ile DEĞİL, okulun verdiği API anahtarıyla web servisinden yapılacak (kullanıcı kararı, 2026-10-08). Şimdilik `MockSchoolRegistryClient`. API anahtarı ve belgeler gelince `ISchoolRegistryClient`'ın HTTP uygulaması yazılacak (`SchoolRegistry:Provider`, `BaseUrl`, `ApiKey`), retry/timeout eklenecek; okulun alan kodları `RegistryStudent`'a o sınıfta çevrilecek. Sistemin geri kalanı değişmeyecek.
+- Aşama 4: Audit log interceptor'ı (tablo hazır). Personelin tam TC görüntülemesi, dışa aktarmalar (kim, hangi filtreyle) ve aktarımlar loglanmalı. Not konusu/içeriği ve aktarım payload'ı audit log'a YAZILMAMALI (şifreli alanlar). AuditLogs için UPDATE/DELETE'i engelleyen DB trigger'ı.
+- Aşama 5: Öğrenci detayında `contact.isComplete=false` ise öğrenciye "iletişim/veli bilgilerinizi tamamlayın" uyarısı. Aktarım ekranı 202 sonrası durumu yoklamalı (Pending → Ready → Committing → Completed). Frontend sayfa yolları e-posta bağlantılarıyla uyumlu olmalı: `/giris`, `/eposta-dogrula?userId=&token=`, `/sifre-sifirla?userId=&token=`, `/davet?userId=&token=`. Tipli API istemcisi `/api/openapi/v1.json`'dan üretilebilir. Güncellemelerde `version` geri gönderilmeli, `409 concurrency.conflict` kullanıcıya gösterilmeli.
 - Aşama 7: refresh cookie `SameSite=Strict`; frontend ve API aynı origin'den sunulmalı (Vercel rewrite `/api/*` → Render). Render'da `ReverseProxy__Enabled=true`. Canlıda gerçek SMTP ve `APP_PUBLIC_BASE_URL` ayarlanmalı. Outbox gönderimi tek API örneği varsayıyor.
 
 ## İlerleme
 - [x] Aşama 0: Kurulum, iskelet, Docker Compose, CI (2026-10-08)
 - [x] Aşama 1: Backend temeli (`feature/auth`): domain modelleri, EF Core + migration, Identity, JWT login/refresh, roller (2026-10-08)
 - [x] Aşama 2: İş kuralları (`feature/business-rules`): öğrenci kendi kaydı + onay akışı, davet/şifre sıfırlama e-postaları, öğrenci/danışman/kullanıcı/fakülte yönetimi, atama/aktarma, kurumsal altyapı (hata biçimi, rate limit, güvenlik başlıkları, outbox, CPM) (2026-10-08)
-- [ ] Aşama 3: Notlar + içe/dışa aktarma
+- [x] Aşama 3: Notlar + içe/dışa aktarma (`feature/notes-import-export`): danışman notları, okul sisteminden aktarım (mock), Excel/PDF dışa aktarma, okul kaydıyla karşılaştırma (2026-10-08)
 - [ ] Aşama 4: Audit log + admin dashboard API
 - [ ] Aşama 5: Frontend ekranları
 - [ ] Aşama 6: Güvenlik sertleştirme + testler

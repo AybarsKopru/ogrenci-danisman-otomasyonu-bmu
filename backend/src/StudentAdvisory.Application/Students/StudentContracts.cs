@@ -52,26 +52,10 @@ public sealed record UpdateMyRegistrationRequest(PersonalInfoInput Personal, Sch
 
 public sealed record ResubmitRegistrationRequest(uint Version);
 
-public sealed record StudentListQuery : IPagedQuery
+public sealed record StudentListQuery : StudentFilter, IPagedQuery
 {
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
-
-    /// <summary>Ad, soyad, öğrenci no veya e-postada arar. Öğrenci İşleri 11 haneli TC ile de arayabilir.</summary>
-    public string? Search { get; init; }
-
-    public Guid? FacultyId { get; init; }
-    public Guid? DepartmentId { get; init; }
-    public int? ClassYear { get; init; }
-    public AcademicStatus? AcademicStatus { get; init; }
-    public RegistrationStatus? RegistrationStatus { get; init; }
-    public Guid? AdvisorId { get; init; }
-
-    /// <summary>true: danışmanı olanlar, false: danışmanı olmayanlar.</summary>
-    public bool? HasAdvisor { get; init; }
-
-    /// <summary>name, -name, studentNumber, -studentNumber, submittedAt, -submittedAt, classYear, -classYear</summary>
-    public string? Sort { get; init; }
 }
 
 // ------------------------------------------------------------------
@@ -96,7 +80,8 @@ public sealed record AddressDto(string? City, string? District, string? AddressL
 
 public sealed record GuardianDto(Guid Id, GuardianRelationship Relationship, string FullName, string Phone, string? Email, bool IsEmergencyContact);
 
-public sealed record ContactInfoDto(string Phone, AddressDto Address, IReadOnlyList<GuardianDto> Guardians);
+/// <param name="IsComplete">Telefon ve en az bir veli girilmiş mi? Okul sisteminden aktarılan kayıtlarda öğrenci tamamlamalıdır.</param>
+public sealed record ContactInfoDto(string? Phone, AddressDto Address, IReadOnlyList<GuardianDto> Guardians, bool IsComplete);
 
 public sealed record RegistrationInfoDto(
     RegistrationStatus Status,

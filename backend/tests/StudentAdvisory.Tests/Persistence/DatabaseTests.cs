@@ -37,7 +37,7 @@ public class DatabaseTests(ApiFactory factory)
         var (_, advisor) = await factory.Data.CreateAdvisorAsync();
         var (_, student) = await factory.Data.CreateStudentAsync(advisor.DepartmentId, advisorId: advisor.Id, nationalId: nationalId);
 
-        var note = new AdvisorNote(student.Id, advisor.Id, NoteType.Meeting, new DateOnly(2026, 10, 1), noteContent);
+        var note = new AdvisorNote(student.Id, advisor.Id, NoteType.Meeting, new DateOnly(2026, 10, 1), "Ders seçimi görüşmesi", noteContent);
         await factory.WithDbContextAsync(db =>
         {
             db.AdvisorNotes.Add(note);
@@ -49,11 +49,12 @@ public class DatabaseTests(ApiFactory factory)
             .SqlQuery<RawStudentRow>($"SELECT \"NationalId\", \"NationalIdHash\" FROM \"Students\" WHERE \"Id\" = {student.Id}")
             .SingleAsync());
         var rawContent = await factory.WithDbContextAsync(db => db.Database
-            .SqlQuery<string>($"SELECT \"Content\" AS \"Value\" FROM \"AdvisorNotes\" WHERE \"Id\" = {note.Id}")
+            .SqlQuery<string>($"SELECT \"Content\" || \"Subject\" AS \"Value\" FROM \"AdvisorNotes\" WHERE \"Id\" = {note.Id}")
             .SingleAsync());
         Assert.StartsWith("v1:", raw.NationalId, StringComparison.Ordinal);
         Assert.DoesNotContain(nationalId, raw.NationalId, StringComparison.Ordinal);
         Assert.DoesNotContain("öğrenci", rawContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ders seçimi", rawContent, StringComparison.Ordinal);
 
         // Arama özeti (blind index) doldurulmuş ve TC'nin kendisini içermiyor
         await using var scope = factory.Services.CreateAsyncScope();

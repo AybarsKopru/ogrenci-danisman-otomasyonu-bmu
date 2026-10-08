@@ -9,7 +9,6 @@ namespace StudentAdvisory.Domain.Entities;
 /// </summary>
 public sealed class Student : Entity, IHasTimestamps
 {
-    public const int MinGuardians = 1;
     public const int MaxGuardians = 4;
     public const int MaxClassYear = 7;
 
@@ -64,8 +63,11 @@ public sealed class Student : Entity, IHasTimestamps
 
     // --- İletişim ve adres ---
 
-    /// <summary>Cep telefonu, uluslararası biçimde (+905xxxxxxxxx).</summary>
-    public string Phone { get; private set; } = null!;
+    /// <summary>
+    /// Cep telefonu, uluslararası biçimde (+905xxxxxxxxx). Okul sisteminden aktarılan kayıtlarda boş olabilir;
+    /// öğrenci ilk girişinde tamamlar (formlarda zorunludur).
+    /// </summary>
+    public string? Phone { get; private set; }
 
     public string? City { get; private set; }
     public string? District { get; private set; }
@@ -99,6 +101,9 @@ public sealed class Student : Entity, IHasTimestamps
 
     public DateTimeOffset? KvkkConsentedAt { get; private set; }
 
+    /// <summary>Kayıt en son okulun öğrenci bilgi sisteminden ne zaman güncellendi (hiç aktarılmadıysa boş).</summary>
+    public DateTimeOffset? LastSyncedFromRegistryAt { get; private set; }
+
     /// <summary>Ad, soyad, numara ve e-postanın aramaya uygun sadeleştirilmiş hâli.</summary>
     public string SearchText { get; private set; } = null!;
 
@@ -111,6 +116,9 @@ public sealed class Student : Entity, IHasTimestamps
     public string FullName => $"{FirstName} {LastName}";
 
     public bool IsApproved => RegistrationStatus == RegistrationStatus.Approved;
+
+    /// <summary>Telefon ve en az bir veli/yakın bilgisi girilmiş mi? (Okul sisteminden gelen kayıtlarda eksik olabilir.)</summary>
+    public bool IsContactInfoComplete => Phone is not null && _guardians.Count > 0;
 
     /// <summary>Öğrencinin sisteme kendisinin yaptığı kayıt: onay bekler.</summary>
     public static Student Register(
@@ -192,9 +200,8 @@ public sealed class Student : Entity, IHasTimestamps
     public void UpdateContactInfo(ContactDetails contact)
     {
         ArgumentNullException.ThrowIfNull(contact);
-        ArgumentException.ThrowIfNullOrWhiteSpace(contact.Phone);
 
-        Phone = contact.Phone.Trim();
+        Phone = NullIfEmpty(contact.Phone);
         City = NullIfEmpty(contact.City);
         District = NullIfEmpty(contact.District);
         AddressLine = NullIfEmpty(contact.AddressLine);
@@ -205,11 +212,9 @@ public sealed class Student : Entity, IHasTimestamps
     {
         ArgumentNullException.ThrowIfNull(guardians);
         var list = guardians.ToList();
-        if (list.Count is < MinGuardians or > MaxGuardians)
+        if (list.Count > MaxGuardians)
         {
-            throw new DomainRuleException(
-                "student.invalid_guardian_count",
-                $"En az {MinGuardians}, en fazla {MaxGuardians} veli / yakın bilgisi girilmeli.");
+            throw new DomainRuleException("student.invalid_guardian_count", $"En fazla {MaxGuardians} veli / yakın bilgisi girilebilir.");
         }
 
         _guardians.Clear();
@@ -256,6 +261,9 @@ public sealed class Student : Entity, IHasTimestamps
 
         AcademicStatus = status;
     }
+
+    /// <summary>Kaydın okul sisteminden güncellendiğini işaretler.</summary>
+    public void MarkSyncedFromRegistry(DateTimeOffset now) => LastSyncedFromRegistryAt = now;
 
     private void EnsurePending()
     {

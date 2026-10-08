@@ -3,8 +3,11 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StudentAdvisory.Application.Advisors;
+using StudentAdvisory.Application.Exports;
+using StudentAdvisory.Application.Notes;
 using StudentAdvisory.Application.Organization;
 using StudentAdvisory.Application.Registration;
+using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Application.Students;
 
 namespace StudentAdvisory.Application;
@@ -29,6 +32,12 @@ public static class DependencyInjection
         services.AddScoped<MyStudentService>();
         services.AddScoped<AssignmentService>();
         services.AddScoped<AdvisorService>();
+        services.AddScoped<NoteService>();
+        services.AddScoped<StudentExportService>();
+        services.AddScoped<StudentImportService>();
+        services.AddScoped<StudentImportPlanner>();
+        services.AddScoped<StudentImportProcessor>();
+        services.AddScoped<StudentImportRowApplier>();
 
         return services;
     }

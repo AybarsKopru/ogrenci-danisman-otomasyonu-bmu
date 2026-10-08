@@ -59,6 +59,26 @@ public enum AcademicTitle
     ResearchAssistant,
 }
 
+public static class StatusDisplayExtensions
+{
+    public static string ToDisplayName(this AcademicStatus status) => status switch
+    {
+        AcademicStatus.Active => "Aktif",
+        AcademicStatus.Frozen => "Kayıt dondurdu",
+        AcademicStatus.Graduated => "Mezun",
+        AcademicStatus.Withdrawn => "Ayrıldı",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+    };
+
+    public static string ToDisplayName(this RegistrationStatus status) => status switch
+    {
+        RegistrationStatus.PendingApproval => "Onay bekliyor",
+        RegistrationStatus.Approved => "Onaylandı",
+        RegistrationStatus.Rejected => "Reddedildi",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+    };
+}
+
 public static class AcademicTitleExtensions
 {
     public static string ToDisplayName(this AcademicTitle title) => title switch
