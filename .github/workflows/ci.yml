@@ -35,7 +35,7 @@ jobs:
       - name: Migration kontrolü
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.12
-          dotnet ef migrations has-pending-model-changes -p src/StudentAdvisory.Infrastructure -s src/StudentAdvisory.Api --no-build -c Release
+          dotnet ef migrations has-pending-model-changes -p src/StudentAdvisory.Infrastructure -s src/StudentAdvisory.Api --no-build --configuration Release
       - run: dotnet test --no-build -c Release --logger trx --results-directory TestResults
       - name: Test sonuçlarını sakla
         if: failure()
