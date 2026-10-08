@@ -2,6 +2,7 @@
 
 Ayrıntılı plan, roller, veri modeli ve yol haritası: @PLAN.md
 Mimari ve güvenlik kuralları (yeni kod bunlara uymalı): @docs/MIMARI.md
+Oturum devri ve güncel durum (her oturum sonunda güncellenir): @docs/DURUM.md
 
 ## İletişim
 - Kullanıcıyla Türkçe konuş. Kullanıcı Claude Code'u yeni öğreniyor, adımları kısaca açıkla.
