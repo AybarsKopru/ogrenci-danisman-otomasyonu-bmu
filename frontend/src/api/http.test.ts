@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { json, mockApi, problem } from '../test/mockApi'
 import { authResponse, testUsers } from '../test/renderApp'
 import { studentsApi } from './endpoints'
-import { ApiError, fileNameFrom, request, session } from './http'
+import { ApiError, fileNameFrom, refreshSession, request, session } from './http'
 
 describe('API istemcisi', () => {
   it('access token süresi dolunca (401) oturumu bir kez yeniler ve isteği yeni token ile tekrarlar', async () => {
@@ -55,6 +55,28 @@ describe('API istemcisi', () => {
     expect(expired).toHaveBeenCalledOnce()
     expect(session.accessToken).toBeNull()
     off()
+  })
+
+  it('kullanılmayan yanıt gövdelerini okur (tarayıcı isteği açık tutmasın)', async () => {
+    session.apply(authResponse(testUsers.official))
+    const responses: Response[] = []
+    const keep = (response: Response) => (responses.push(response), response)
+    mockApi({
+      'POST /api/v1/auth/refresh': () => keep(json(200, { ...authResponse(testUsers.official), accessToken: 'yeni-token' })),
+      'GET /api/v1/students': (call) =>
+        keep(
+          call.headers.get('Authorization') === 'Bearer yeni-token'
+            ? json(200, { items: [], page: 1, pageSize: 20, totalCount: 0 })
+            : problem(401, 'auth.unauthenticated', ''),
+        ),
+    })
+    await studentsApi.list({})
+
+    mockApi({ 'POST /api/v1/auth/refresh': () => keep(problem(401, 'auth.session_expired', '')) })
+    await expect(refreshSession()).resolves.toBeNull()
+
+    expect(responses).toHaveLength(4)
+    expect(responses.every((response) => response.bodyUsed)).toBe(true)
   })
 
   it('giriş gibi oturumsuz uç noktalarda 401 için yenileme denemez', async () => {

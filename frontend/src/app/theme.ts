@@ -101,7 +101,8 @@ export const theme = createTheme(
         },
       },
       MuiInputLabel: { styleOverrides: { root: { color: slate[600] } } },
-      MuiFormHelperText: { styleOverrides: { root: { marginLeft: 2, color: slate[500] } } },
+      // Kapalı alanın açıklaması (ör. "Önce fakülte seçin.") da okunabilir kalmalı (WCAG AA kontrast)
+      MuiFormHelperText: { styleOverrides: { root: { marginLeft: 2, color: slate[500], '&.Mui-disabled': { color: slate[600] } } } },
       MuiCard: {
         defaultProps: { variant: 'outlined' },
         styleOverrides: { root: { borderRadius: 12, borderColor: slate[200], boxShadow: shadow.card } },

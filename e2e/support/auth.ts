@@ -1,5 +1,16 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
-import type { Account } from './env'
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { BASE_URL, type Account } from './env'
+
+/**
+ * Ayrı bir tarayıcı oturumu (context) açıp verilen hesapla giriş yapar. Aynı testte birden çok rol
+ * (ör. Öğrenci İşleri ve danışman) yan yana denenirken oturumlar birbirine karışmasın diye kullanılır.
+ */
+export async function pageAs(browser: Browser, account: Account): Promise<Page> {
+  const context = await browser.newContext({ baseURL: BASE_URL, locale: 'tr-TR', timezoneId: 'Europe/Istanbul' })
+  const page = await context.newPage()
+  await login(page, account)
+  return page
+}
 
 /** Arayüzden giriş yapar ve giriş sayfasından çıkılmasını bekler. */
 export async function login(page: Page, account: Account) {

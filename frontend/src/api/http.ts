@@ -96,6 +96,8 @@ export function refreshSession(): Promise<AuthResponse | null> {
         headers: { Accept: 'application/json' },
       })
       if (!response.ok) {
+        // Gövde okunmazsa tarayıcı isteği açık tutar (bağlantı serbest kalmaz)
+        await discardBody(response)
         return null
       }
       const result = (await response.json()) as AuthResponse
@@ -108,6 +110,15 @@ export function refreshSession(): Promise<AuthResponse | null> {
     refreshInFlight = null
   })
   return refreshInFlight
+}
+
+async function discardBody(response: Response) {
+  try {
+    // Hata gövdeleri küçüktür; okumak, iptal etmekten farklı olarak tarayıcı araçlarında isteği "iptal edildi" göstermez
+    await response.text()
+  } catch {
+    // Gövde zaten okunmuş veya bağlantı kopmuş
+  }
 }
 
 function runExclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -185,6 +196,7 @@ async function sendWithSession(method: string, path: string, options: RequestOpt
       expireSession()
       throw await toApiError(response)
     }
+    await discardBody(response)
     response = await send(method, path, options, accept)
     if (response.status === 401) {
       expireSession()
