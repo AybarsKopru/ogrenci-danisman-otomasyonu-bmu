@@ -51,7 +51,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -78,7 +78,7 @@ jobs:
       - run: docker build -t web ./frontend
       - name: Test sistemini başlat
         run: docker compose -p ogrenci-e2e --env-file e2e/e2e.env up -d --build
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
