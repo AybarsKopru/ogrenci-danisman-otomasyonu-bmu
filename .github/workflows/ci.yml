@@ -39,7 +39,7 @@ jobs:
       - run: dotnet test --no-build -c Release --logger trx --results-directory TestResults
       - name: Test sonuçlarını sakla
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: backend-test-results
           path: backend/TestResults
@@ -97,7 +97,7 @@ jobs:
         run: docker compose -p ogrenci-e2e --env-file e2e/e2e.env logs --no-color --tail 300 api web
       - name: Test raporunu sakla
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: e2e-report
           path: |
