@@ -38,7 +38,7 @@ Testler her çalıştırmada kendi verisini (yeni öğrenci, atama, not) API ile
 ### gitleaks — repoda şifre/anahtar var mı?
 Tüm git geçmişi taranır. Bilinçli olarak commit'lenen test değerleri (`backend/tests/`, `e2e/`) `.gitleaks.toml`'da gerekçesiyle
 hariç tutulur. Gerçek anahtarlar yalnızca `.env`'de durur (commit'lenmez).
-Yerelde: `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 git /repo --config /repo/.gitleaks.toml --redact`
+Yerelde: `docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --config /repo/.gitleaks.toml --redact`
 
 ### Trivy — imajlarda bilinen açık var mı?
 API ve web imajları derlenip **düzeltmesi yayımlanmış** yüksek/kritik açıklar aranır (düzeltmesi olmayan açık için yapılabilecek

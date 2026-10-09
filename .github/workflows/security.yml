@@ -10,6 +10,7 @@ on:
     - cron: "0 3 * * 1"
   workflow_dispatch:
 
+# Tarayıcı imajları ghcr.io'dan çekilir (Docker Hub'ın kimliksiz çekme sınırı CI'da sık aşılıyor)
 permissions:
   contents: read
 
@@ -29,7 +30,7 @@ jobs:
       - name: Gizli bilgi taraması
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
-          zricethezav/gitleaks:v8.28.0 git /repo --config /repo/.gitleaks.toml --redact --no-banner
+          ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --config /repo/.gitleaks.toml --redact --no-banner
 
   # Docker imajlarında düzeltmesi yayımlanmış yüksek/kritik açık ve Dockerfile'larda yapılandırma hatası olmamalı
   trivy:
@@ -41,11 +42,11 @@ jobs:
       - name: İmaj açıkları
         run: |
           for image in ogrenci-api ogrenci-web; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 \
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/aquasecurity/trivy:0.65.0 \
               image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image"
           done
       - name: Dockerfile yapılandırması
-        run: docker run --rm -v "$PWD:/repo" aquasec/trivy:0.65.0 config --severity HIGH,CRITICAL --exit-code 1 /repo
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/aquasecurity/trivy:0.65.0 config --severity HIGH,CRITICAL --exit-code 1 /repo
 
   # OWASP ZAP: çalışan sisteme dışarıdan bakan güvenlik taraması (ayrı test sistemi, yalnızca test verisi).
   # Temel tarama her PR'da; saldırı denemeleri yapan API taraması haftalık ve elle başlatılınca çalışır.
