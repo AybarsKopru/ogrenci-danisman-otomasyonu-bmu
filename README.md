@@ -5,7 +5,7 @@ Roller: **Admin**, **Okul Yetkilisi**, **Danışman**, **Öğrenci**. Ayrıntıl
 mimari ve güvenlik kararları için [docs/MIMARI.md](docs/MIMARI.md) dosyalarına bakın.
 
 ## Teknolojiler
-- **Frontend:** React + TypeScript + Vite
+- **Frontend:** React + TypeScript + Vite, MUI (arayüz bileşenleri), React Router, TanStack Query (sunucu verisi), React Hook Form + Zod (formlar)
 - **Backend:** ASP.NET Core (.NET 10), Clean Architecture, EF Core, ASP.NET Core Identity, JWT, FluentValidation, Serilog
 - **Veritabanı:** PostgreSQL 17
 - **E-posta:** SMTP (MailKit) + outbox; yerelde Mailpit
@@ -56,6 +56,23 @@ Tüm demo hesaplarının şifresi `SEED_DEMO_PASSWORD`'dür:
 | `ogrenci1@demo.local` … `ogrenci3@demo.local` | Öğrenci | Onaylı, danışmanı atanmış |
 | `ogrenci4@demo.local` | Öğrenci | Kaydı Öğrenci İşleri onayını bekliyor |
 
+## Ekranlar
+Menü role göre değişir; her sayfa ve her API isteği ayrıca backend'de yetki kontrolünden geçer.
+
+| Adres | Ekran | Kim kullanır |
+|---|---|---|
+| `/giris`, `/sifre-unuttum` | Giriş, şifre sıfırlama bağlantısı isteme | Herkes |
+| `/kayit` | Öğrencinin kendi kaydı (5 adım: hesap, kimlik, okul, iletişim ve veli, KVKK onayı) | Herkes |
+| `/eposta-dogrula`, `/sifre-sifirla`, `/davet` | E-postadaki bağlantıların açtığı sayfalar | Herkes |
+| `/sifre-degistir` | Şifre değiştirme (ilk girişte zorunlu) | Giriş yapmış herkes |
+| `/bilgilerim` | Kayıt durumu, bilgileri güncelleme, danışman bilgileri | Öğrenci |
+| `/ogrenciler`, `/ogrenciler/:id` | Öğrenci listesi (filtre, arama, Excel/PDF) ve detayı; danışman için notlar | Admin, Okul Yetkilisi, Danışman (kendi öğrencileri) |
+| `/ogrenciler/yeni`, `/ogrenciler/:id/duzenle` | Öğrenci ekleme ve düzeltme; onay/ret, akademik durum, danışman atama/aktarma detay sayfasında | Admin, Okul Yetkilisi |
+| `/danismanlar` | Danışman listesi (hesap açma/düzenleme yalnızca Admin) | Admin, Okul Yetkilisi |
+| `/aktarimlar`, `/aktarimlar/:id` | Okul sisteminden aktarım: önizleme → onay | Admin, Okul Yetkilisi |
+| `/profilim` | Ofis ve görüşme bilgileri | Danışman |
+| `/panel`, `/loglar`, `/kullanicilar`, `/fakulteler` | Yönetim paneli, log kayıtları, kullanıcılar, fakülte ve bölümler | Admin |
+
 ## API
 Tüm uç noktalar `/api/v1` altındadır. Hata yanıtları standart biçimdedir (RFC 9457): `{ title, status, detail, code, traceId, errors? }`.
 Ayrıntılı ve denenebilir liste için `/api/docs` sayfasına bakın.
@@ -95,6 +112,20 @@ npm install
 npm run dev                                       # http://localhost:5173
 ```
 
+Frontend geliştirme sunucusu `/api` isteklerini `http://localhost:5263` adresindeki API'ye yönlendirir (`vite.config.ts`).
+Tarayıcıda `http://localhost:5173` adresini kullanın (oturum çerezi aynı adresten sunulan API ile çalışır).
+
+### API sözleşmesi ve frontend tipleri
+Frontend'deki istek/yanıt tipleri elle yazılmaz, backend'in API sözleşmesinden (OpenAPI) üretilir:
+`frontend/src/api/openapi.json` (sözleşmenin kopyası) → `npm run api:types` → `frontend/src/api/types.gen.ts`.
+Backend'de bir istek/yanıt modeli değişirse `ApiContractTests` testi kırmızı olur. Güncellemek için:
+```bash
+cd backend && UPDATE_API_CONTRACT=1 dotnet test --filter ApiContractTests   # sözleşme kopyasını yeniler
+cd ../frontend && npm run api:types                                         # tipleri yeniden üretir
+npx tsc -b                                                                  # etkilenen ekranları gösterir
+```
+CI, üretilen tiplerin sözleşmeyle aynı olduğunu da kontrol eder (`npm run api:check`).
+
 ### Veritabanı şemasını değiştirmek (migration)
 Domain modelinde değişiklik yaptıktan sonra yeni bir migration eklenir (var olan migration'lar **değiştirilmez**):
 ```bash
@@ -111,7 +142,7 @@ Sürümler yalnızca `backend/Directory.Packages.props` dosyasında tanımlıdı
 ## Testler
 ```bash
 cd backend && dotnet test     # Docker açık olmalı: testler gerçek bir PostgreSQL container'ı başlatır
-cd frontend && npm test
+cd frontend && npm test       # ekran ve kural testleri (Vitest + Testing Library, backend taklit edilir)
 ```
 
 ## Proje Yapısı
@@ -122,6 +153,12 @@ backend/
   src/StudentAdvisory.Infrastructure  Veritabanı (EF Core), Identity, JWT, şifreleme, e-posta, seed
   src/StudentAdvisory.Api             HTTP uç noktaları, yetkilendirme, hata biçimi, güvenlik başlıkları, hız sınırı
   tests/StudentAdvisory.Tests         Entegrasyon ve birim testleri (xUnit + Testcontainers)
-frontend/   React uygulaması
+frontend/
+  src/api          API istemcisi (oturum yenileme, hata biçimi), uç noktalar, üretilen tipler
+  src/app          Tema, sayfa yolları, ana yerleşim (rol bazlı menü)
+  src/auth         Oturum yönetimi, sayfa korumaları (giriş / rol)
+  src/components   Ortak bileşenler (form alanları, hata kutuları, durum etiketleri...)
+  src/features     Ekranlar (auth, registration, students, notes, me, advisors, imports, users, organization, admin)
+  src/lib          Doğrulama kuralları (backend ile aynı), biçimlendirme, Türkçe etiketler
 docs/       Mimari ve güvenlik kararları
 ```

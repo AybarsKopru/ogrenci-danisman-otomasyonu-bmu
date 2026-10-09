@@ -48,9 +48,18 @@ builder.Services.AddControllers(options =>
         // Boş alanlar İngilizce otomatik mesajla değil, FluentValidation'ın Türkçe mesajlarıyla reddedilsin
         options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
     })
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        // Sayılar yalnızca sayı olarak kabul edilir ("3" değil 3); API sözleşmesinde de tipler kesin görünür
+        options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+    })
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = ValidationFilter.InvalidModelStateResponse);
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
 {

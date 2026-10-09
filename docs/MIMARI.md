@@ -31,7 +31,10 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - Listeler sayfalıdır: `?page=1&pageSize=20` (en fazla 100), yanıt `{ items, page, pageSize, totalCount, totalPages }`
 - **Eşzamanlı düzenleme koruması:** Güncellenebilen kayıtlar `version` alanı döner; güncelleme isteğinde son okunan `version`
   gönderilir. Bu arada başkası kaydı değiştirdiyse `409 concurrency.conflict` döner (sessizce üzerine yazılmaz)
-- OpenAPI sözleşmesi `/api/openapi/v1.json` adresinde; frontend tip güvenli istemciyi buradan üretebilir
+- JSON'da sayılar yalnızca sayı olarak kabul edilir (`"3"` değil `3`); sözleşmede tipler kesindir
+- OpenAPI sözleşmesi `/api/openapi/v1.json` adresinde. Kopyası `frontend/src/api/openapi.json`'da durur ve frontend tipleri
+  buradan üretilir. Backend testi (`ApiContractTests`) kopyanın güncel olduğunu, CI da üretilen tiplerin kopyayla aynı olduğunu
+  kontrol eder: bir istek/yanıt modeli değişip frontend güncellenmezse CI kırmızı olur
 
 ## 3. Kimlik doğrulama ve oturum
 - **Access token (JWT, 15 dk)** gövdede döner, frontend bellekte tutar. **Refresh token (7 gün)** `HttpOnly + Secure +
@@ -137,7 +140,31 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - `TreatWarningsAsErrors` + .NET kod analizörleri: uyarı bırakılmaz
 - Merkezi paket yönetimi (`Directory.Packages.props`) + kilit dosyaları; bilinen açığı olan paket derlemeyi durdurur (NuGetAudit)
 - Testler gerçek PostgreSQL üzerinde (Testcontainers); her kritik kural (özellikle yetki sınırları) testle korunur
-- CI: derleme, migration kontrolü, testler, `npm audit`, Docker imajları. Dependabot haftalık güncelleme önerir
+- CI: derleme, migration kontrolü, API sözleşmesi kontrolü, testler (backend + frontend), lint, `npm audit`, Docker imajları. Dependabot haftalık güncelleme önerir
 - GitHub'da `main` korumalı: silinemez, force push yapılamaz, değişiklikler yalnızca PR ile ve CI (backend, frontend, docker)
   yeşilken girer (Settings → Rules → Rulesets → "main-koruması")
 - Loglar canlıda JSON (log toplama sistemlerine hazır), her kayıtta `traceId`
+
+## 14. Frontend
+- **Teknoloji:** React + TypeScript + Vite, MUI (Türkçe yerelleştirme), React Router, TanStack Query, React Hook Form + Zod.
+  Sayfalar ilk açıldıklarında yüklenir (ilk açılış küçük kalır)
+- **Klasörler:** `api` (istemci, uç noktalar, üretilen tipler), `auth` (oturum, sayfa korumaları), `components` (ortak bileşenler),
+  `features/<alan>` (ekranlar), `lib` (doğrulama, biçimlendirme, Türkçe etiketler)
+- **Oturum:** Access token yalnızca bellekte tutulur (localStorage'a yazılmaz). Sayfa açılınca oturum refresh cookie ile geri yüklenir.
+  401 gelince oturum bir kez yenilenir ve istek tekrarlanır. Refresh token tek kullanımlık olduğundan yenileme sekme içinde tek isteğe
+  indirilir ve **sekmeler arasında Web Locks ile sıraya konur** (iki sekme aynı anda yenilerse biri oturumu düşürmesin).
+  Bir sekmede çıkış yapılınca diğer sekmeler de çıkış yapar (BroadcastChannel)
+- **Sayfa korumaları:** Giriş gerektiren sayfalar giriş sayfasına dönüş adresiyle yönlendirir (yalnızca uygulama içi adresler kabul edilir:
+  açık yönlendirmeye karşı). İlk girişte şifre değiştirmeyen kullanıcı başka sayfaya geçemez. Rolü olmayan sayfada "yetkiniz yok" gösterilir.
+  Bunlar yalnızca doğru ekranı göstermek içindir; **asıl yetki kontrolü backend'dedir**
+- **Formlar:** Doğrulama kuralları backend ile aynıdır (TC kontrol hanesi, telefon biçimleri, şifre kuralları); kullanıcı hatayı göndermeden
+  görür. Backend'in alan hataları (`errors`) ilgili alanın altına yazılır. Güncellemelerde son okunan `version` gönderilir;
+  `409 concurrency.conflict` gelirse kayıt sessizce ezilmez, kullanıcıya "güncel hali yükle" seçeneği sunulur. Kaydedilmemiş değişiklik
+  varken sayfadan ayrılmak isteyene sorulur
+- **Hatalar:** Her hata kutusunda sunucunun Türkçe mesajı ve destek kodu (`traceId`) gösterilir; `429`'da bekleme süresi söylenir
+- **KVKK (tarayıcı tarafı):** Kişisel veri tarayıcı depolamasına yazılmaz; sunucu verisi önbelleği yalnızca bellekte tutulur ve çıkışta
+  temizlenir. Öğrenci listesindeki arama metni (TC olabilir) adres çubuğuna/tarayıcı geçmişine yazılmaz; diğer filtreler adres çubuğundadır.
+  KVKK metni HTML olarak yorumlanmadan gösterilir (enjeksiyon yok)
+- **E-posta bağlantıları:** `/eposta-dogrula`, `/sifre-sifirla`, `/davet` (`?userId=&token=`); giriş sayfası `/giris`
+- **Testler:** Vitest + Testing Library; ekranlar gerçek sayfa yollarıyla çizilir, backend taklit edilir (`src/test/mockApi.ts`).
+  Yetki sınırları, oturum yenileme, form hataları ve eşzamanlı düzenleme çakışması testlerle korunur

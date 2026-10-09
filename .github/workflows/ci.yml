@@ -59,6 +59,10 @@ jobs:
       - run: npm ci
       # Uygulamaya giren (geliştirme dışı) bağımlılıklarda yüksek/kritik açık varsa CI kırmızı olur
       - run: npm audit --omit=dev --audit-level=high
+      # API tipleri (src/api/types.gen.ts) backend sözleşmesiyle (src/api/openapi.json) uyumlu olmalı;
+      # sözleşmenin kendisi backend testinde (ApiContractTests) kontrol edilir
+      - name: API tipleri kontrolü
+        run: npm run api:check
       - run: npm run lint
       - run: npm test
       - run: npm run build

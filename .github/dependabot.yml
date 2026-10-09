@@ -17,6 +17,16 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Birlikte güncellenmesi gereken paketler tek PR'da gelir
+    groups:
+      mui:
+        patterns: ["@mui/*", "@emotion/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      forms:
+        patterns: ["react-hook-form", "@hookform/*", "zod"]
+      test:
+        patterns: ["vitest", "@testing-library/*", "jsdom"]
 
   - package-ecosystem: docker
     directories: ["/backend", "/frontend"]

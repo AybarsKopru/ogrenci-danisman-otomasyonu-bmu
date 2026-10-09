@@ -23,6 +23,9 @@ public static class OpenApiSetup
                 Description = "Hata yanıtları RFC 9457 Problem Details biçimindedir; 'code' alanı hatanın makine tarafından okunabilir kodudur.",
             };
 
+            // Sunucu adresi isteğe göre değişir; belge her ortamda aynı olsun (frontend'deki kopyasıyla karşılaştırılır)
+            document.Servers = [];
+
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
             document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme

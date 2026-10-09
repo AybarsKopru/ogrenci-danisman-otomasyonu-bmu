@@ -21,7 +21,11 @@ Oturum devri ve güncel durum (her oturum sonunda güncellenir): @docs/DURUM.md
 ## Ortam notları
 - Veritabanı host portu 5433 (5432'yi eski projenin `docker-db-1` container'ı kullanıyor).
 - Uygulama: `docker compose up -d` → http://localhost:8080 · API dokümantasyonu: http://localhost:8080/api/docs · Gönderilen e-postalar (Mailpit): http://localhost:8025
-- Backend testleri: `cd backend && dotnet test` (Docker açık olmalı, Testcontainers gerçek Postgres başlatır) · Frontend: `cd frontend && npm test`
+- Backend testleri: `cd backend && dotnet test` (Docker açık olmalı, Testcontainers gerçek Postgres başlatır) · Frontend: `cd frontend && npm test` (+ `npm run lint`, `npx tsc -b`)
+- Docker Desktop bu bilgisayarda `C:\Users\aybar\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe` yolunda; kapalıysa testlerden önce başlatılmalı.
+- API sözleşmesi (istek/yanıt modeli) değişince: `cd backend && UPDATE_API_CONTRACT=1 dotnet test --filter ApiContractTests`, ardından `cd frontend && npm run api:types` ve `npx tsc -b`. Frontend tipleri (`src/api/types.gen.ts`) elle düzenlenmez.
+- Frontend değişince `docker compose up -d --build web`. Tarayıcıda denemek için `http://127.0.0.1:8080` (Chrome'da `localhost` bazen açılmıyor).
+- MUI 9 kullanılıyor: eski `InputProps` / Checkbox `inputRef` yerine `slotProps`; Typography'de sistem prop'ları (`fontWeight=`) yok, `sx` kullanılır; bazı ikon adları değişti (`DeleteOutline` → `DeleteOutlineOutlined`).
 - Git Bash'teki curl `localhost`'ta takılıyor (IPv6); komut satırından denerken `127.0.0.1` kullan.
 - Elle API denerken giriş hız sınırına dikkat: aynı IP'den dakikada 10 giriş/kayıt/şifre isteği; aşılırsa 429 döner (token boş gelir).
 - Bash heredoc'larında Türkçe karakter sorun çıkarabiliyor; dosyaları Write aracıyla yaz.
@@ -32,7 +36,8 @@ Oturum devri ve güncel durum (her oturum sonunda güncellenir): @docs/DURUM.md
 ## Sonraki aşamalar için alınmış kararlar
 - Okul öğrenci bilgi sistemi: öğrenci yükleme Excel/CSV ile DEĞİL, okulun verdiği API anahtarıyla web servisinden yapılacak (kullanıcı kararı, 2026-10-08). Şimdilik `MockSchoolRegistryClient`. API anahtarı ve belgeler gelince `ISchoolRegistryClient`'ın HTTP uygulaması yazılacak (`SchoolRegistry:Provider`, `BaseUrl`, `ApiKey`), retry/timeout eklenecek; okulun alan kodları `RegistryStudent`'a o sınıfta çevrilecek. Sistemin geri kalanı değişmeyecek.
 - Audit log: yeni bir tablo eklenirse `AuditPolicy`'ye eklenmeli (hangi alanlar yazılmaz / maskelenir). Yeni bir kişisel veri okuma uç noktası eklenirse `IAuditLog` ile DataAccess olayı yazılmalı. Arka plan işlerinde `IAuditContext.ActAs` ile işlemi başlatan kişi verilmeli. KVKK saklama süresi (eski logların silinmesi) gerekirse tetikleyiciyi aşan ayrı bir yetkili DB rolüyle yapılmalı.
-- Aşama 5: Öğrenci detayında `contact.isComplete=false` ise öğrenciye "iletişim/veli bilgilerinizi tamamlayın" uyarısı. Aktarım ekranı 202 sonrası durumu yoklamalı (Pending → Ready → Committing → Completed). Frontend sayfa yolları e-posta bağlantılarıyla uyumlu olmalı: `/giris`, `/eposta-dogrula?userId=&token=`, `/sifre-sifirla?userId=&token=`, `/davet?userId=&token=`. Tipli API istemcisi `/api/openapi/v1.json`'dan üretilebilir. Güncellemelerde `version` geri gönderilmeli, `409 concurrency.conflict` kullanıcıya gösterilmeli.
+- Frontend kuralları (Aşama 5'te uygulandı, ayrıntısı docs/MIMARI.md §14): sayfa yolları e-posta bağlantılarıyla uyumlu (`/giris`, `/eposta-dogrula`, `/sifre-sifirla`, `/davet`); access token yalnızca bellekte; kişisel veri tarayıcı depolamasına, arama metni adres çubuğuna yazılmaz; güncellemelerde `version` gönderilir ve `409` kullanıcıya gösterilir; yeni ekranlar `features/<alan>`, ortak parçalar `components` altına.
+- Aşama 6 için öneriler (kullanıcıya sorulacak): Playwright ile uçtan uca testler (giriş, kayıt → doğrulama → onay, aktarma sonrası eski danışmanın 403 alması); ortak bilgisayarlar için hareketsizlikte otomatik çıkış; mobil görünümün tarayıcıda kontrolü; erişilebilirlik (axe) taraması; yük testi.
 - Aşama 7: refresh cookie `SameSite=Strict`; frontend ve API aynı origin'den sunulmalı (Vercel rewrite `/api/*` → Render). Render'da `ReverseProxy__Enabled=true`. Canlıda gerçek SMTP ve `APP_PUBLIC_BASE_URL` ayarlanmalı. Outbox gönderimi tek API örneği varsayıyor.
 
 ## İlerleme
@@ -41,6 +46,6 @@ Oturum devri ve güncel durum (her oturum sonunda güncellenir): @docs/DURUM.md
 - [x] Aşama 2: İş kuralları (`feature/business-rules`): öğrenci kendi kaydı + onay akışı, davet/şifre sıfırlama e-postaları, öğrenci/danışman/kullanıcı/fakülte yönetimi, atama/aktarma, kurumsal altyapı (hata biçimi, rate limit, güvenlik başlıkları, outbox, CPM) (2026-10-08)
 - [x] Aşama 3: Notlar + içe/dışa aktarma (`feature/notes-import-export`): danışman notları, okul sisteminden aktarım (mock), Excel/PDF dışa aktarma, okul kaydıyla karşılaştırma (2026-10-08)
 - [x] Aşama 4: Audit log + admin dashboard API (`feature/audit-dashboard`): otomatik değişiklik logu, güvenlik ve veri erişim olayları, değiştirilemezlik tetikleyicisi, admin paneli istatistikleri ve log listesi (2026-10-08)
-- [ ] Aşama 5: Frontend ekranları
+- [x] Aşama 5: Frontend ekranları (`feature/frontend`): tüm roller için ekranlar, oturum yönetimi, sözleşmeden üretilen API tipleri, 63 frontend testi (2026-10-09)
 - [ ] Aşama 6: Güvenlik sertleştirme + testler
 - [ ] Aşama 7: Deploy (Neon + Render + Vercel)
