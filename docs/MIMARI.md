@@ -131,7 +131,9 @@ Api katmanı bunları HTTP yanıtına çevirir.
 
 ## 12. Güvenlik başlıkları ve sınırlar
 - API: `Content-Security-Policy: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS (canlıda)
-- Frontend (nginx): sıkı CSP (yalnızca kendi sunucusundan script), `Permissions-Policy`
+- Frontend (nginx): sıkı CSP (yalnızca kendi sunucusundan script), `Permissions-Policy`, `Cross-Origin-Opener/Embedder/Resource-Policy`
+  (başka sitelerle süreç ve kaynak paylaşımı yok), `X-Robots-Tag: noindex` + `robots.txt` (arama motorlarında listelenmez), sürüm bilgisi gizli
+- Docker imajları root olmayan kullanıcıyla çalışır; web imajı nginx'in kararlı sürüm hattını kullanır ve derlemede işletim sistemi yamalarını alır
 - **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`)
 - Reverse proxy arkasında gerçek istemci IP'si `X-Forwarded-For` ile alınır; nginx istemcinin gönderdiği değeri ezer (sahtelenemez)
 - Uygulama açılışta zorunlu ayarları doğrular; eksik/zayıf anahtarla hiç başlamaz
@@ -140,7 +142,11 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - `TreatWarningsAsErrors` + .NET kod analizörleri: uyarı bırakılmaz
 - Merkezi paket yönetimi (`Directory.Packages.props`) + kilit dosyaları; bilinen açığı olan paket derlemeyi durdurur (NuGetAudit)
 - Testler gerçek PostgreSQL üzerinde (Testcontainers); her kritik kural (özellikle yetki sınırları) testle korunur
-- CI: derleme, migration kontrolü, API sözleşmesi kontrolü, testler (backend + frontend), lint, `npm audit`, Docker imajları. Dependabot haftalık güncelleme önerir
+- CI: derleme, migration kontrolü, API sözleşmesi kontrolü, testler (backend + frontend), lint, `npm audit`, Docker imajları ve bu imajlardan
+  kurulan test sisteminde **uçtan uca testler** (Playwright + axe). Dependabot haftalık güncelleme önerir
+- **Güvenlik taraması** (`security.yml`, her PR + haftalık): gitleaks (gizli bilgi), Trivy (imaj açıkları, Dockerfile), OWASP ZAP (çalışan sistem;
+  haftalık aktif API taraması). Yeni bir ZAP uyarısı ya düzeltilir ya da gerekçesiyle `security/zap-kurallar.tsv`'ye yazılır.
+  Sonuçlar, kabul edilen riskler ve yük testi: [GUVENLIK_TESTLERI.md](GUVENLIK_TESTLERI.md)
 - GitHub'da `main` korumalı: silinemez, force push yapılamaz, değişiklikler yalnızca PR ile ve CI (backend, frontend, docker)
   yeşilken girer (Settings → Rules → Rulesets → "main-koruması")
 - Loglar canlıda JSON (log toplama sistemlerine hazır), her kayıtta `traceId`
@@ -154,6 +160,8 @@ Api katmanı bunları HTTP yanıtına çevirir.
   401 gelince oturum bir kez yenilenir ve istek tekrarlanır. Refresh token tek kullanımlık olduğundan yenileme sekme içinde tek isteğe
   indirilir ve **sekmeler arasında Web Locks ile sıraya konur** (iki sekme aynı anda yenilerse biri oturumu düşürmesin).
   Bir sekmede çıkış yapılınca diğer sekmeler de çıkış yapar (BroadcastChannel)
+- **Hareketsizlikte otomatik çıkış** (ortak bilgisayarlar için): 30 dk işlem yapılmazsa 1 dk önce uyarılır, sonra oturum kapatılır
+  (refresh token sunucuda da iptal edilir). Tüm açık sekmelerdeki etkinlik sayılır. Süre derlemede `VITE_IDLE_TIMEOUT_MINUTES` ile değişir
 - **Sayfa korumaları:** Giriş gerektiren sayfalar giriş sayfasına dönüş adresiyle yönlendirir (yalnızca uygulama içi adresler kabul edilir:
   açık yönlendirmeye karşı). İlk girişte şifre değiştirmeyen kullanıcı başka sayfaya geçemez. Rolü olmayan sayfada "yetkiniz yok" gösterilir.
   Bunlar yalnızca doğru ekranı göstermek içindir; **asıl yetki kontrolü backend'dedir**
@@ -167,4 +175,6 @@ Api katmanı bunları HTTP yanıtına çevirir.
   KVKK metni HTML olarak yorumlanmadan gösterilir (enjeksiyon yok)
 - **E-posta bağlantıları:** `/eposta-dogrula`, `/sifre-sifirla`, `/davet` (`?userId=&token=`); giriş sayfası `/giris`
 - **Testler:** Vitest + Testing Library; ekranlar gerçek sayfa yollarıyla çizilir, backend taklit edilir (`src/test/mockApi.ts`).
-  Yetki sınırları, oturum yenileme, form hataları ve eşzamanlı düzenleme çakışması testlerle korunur
+  Yetki sınırları, oturum yenileme, form hataları ve eşzamanlı düzenleme çakışması testlerle korunur.
+  Ayrıca `e2e/` altında gerçek tarayıcı + gerçek sistemle uçtan uca testler (Playwright), erişilebilirlik taraması (axe, WCAG 2.1 AA)
+  ve telefon görünümü denenir. Yeni bir ekran eklenince erişilebilirlik testindeki sayfa listesine de eklenmelidir

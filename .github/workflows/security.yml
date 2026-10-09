@@ -1,0 +1,92 @@
+name: Güvenlik taraması
+
+# Ayrıntı ve sonuçların nasıl okunacağı: docs/GUVENLIK_TESTLERI.md
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Kod değişmese de yeni açıklanan açıklar için haftalık tarama (pazartesi 06:00, Türkiye saati)
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Repoya yanlışlıkla şifre/anahtar commit'lenmiş mi? Tüm git geçmişi taranır.
+  # Bilinçli olarak commit'lenen test değerleri .gitleaks.toml'da gerekçesiyle hariç tutulur.
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Gizli bilgi taraması
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
+          zricethezav/gitleaks:v8.28.0 git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+  # Docker imajlarında düzeltmesi yayımlanmış yüksek/kritik açık ve Dockerfile'larda yapılandırma hatası olmamalı
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t ogrenci-api ./backend
+      - run: docker build -t ogrenci-web ./frontend
+      - name: İmaj açıkları
+        run: |
+          for image in ogrenci-api ogrenci-web; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 \
+              image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image"
+          done
+      - name: Dockerfile yapılandırması
+        run: docker run --rm -v "$PWD:/repo" aquasec/trivy:0.65.0 config --severity HIGH,CRITICAL --exit-code 1 /repo
+
+  # OWASP ZAP: çalışan sisteme dışarıdan bakan güvenlik taraması (ayrı test sistemi, yalnızca test verisi).
+  # Temel tarama her PR'da; saldırı denemeleri yapan API taraması haftalık ve elle başlatılınca çalışır.
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE: docker compose -p ogrenci-e2e --env-file e2e/e2e.env
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.0
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test sistemini başlat
+        # Tarama çok sayıda istek gönderir; hız sınırı (429) sonuçları bozmasın diye test sisteminde yükseltilir
+        env:
+          RATE_LIMIT_GLOBAL_PER_MINUTE: "1000000"
+        run: $COMPOSE up -d --build
+      - name: Sistemin hazır olmasını bekle
+        run: timeout 180 bash -c 'until curl -fs http://127.0.0.1:8180/api/health; do sleep 2; done'
+      - name: Rapor klasörü
+        run: mkdir -p zap && cp security/zap-kurallar.tsv frontend/src/api/openapi.json zap/ && chmod -R 777 zap
+      - name: Temel tarama
+        run: >-
+          docker run --rm --network ogrenci-e2e_default -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE"
+          zap-baseline.py -t http://web:8080 -j -c zap-kurallar.tsv -r temel-tarama.html
+      - name: API taraması (aktif)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          # Öğrenci İşleri yetkisiyle taranır (yalnızca test sisteminin demo hesabı)
+          token=$(curl -fs -X POST http://127.0.0.1:8180/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"yetkili@demo.local","password":"E2e-Demo-Sifre-2026"}' | jq -r .accessToken)
+          echo "::add-mask::$token"
+          docker run --rm --network ogrenci-e2e_default -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O http://web:8080 -c zap-kurallar.tsv -r api-tarama.html \
+            -z "-config scanner.maxScanDurationInMins=14 -config replacer.full_list(0).description=auth -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer\ $token"
+      - name: Raporları sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-raporlari
+          path: zap/*.html
+          retention-days: 14
+      - name: Test sistemi logları
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 200 api web

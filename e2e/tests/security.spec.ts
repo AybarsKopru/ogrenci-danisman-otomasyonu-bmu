@@ -15,8 +15,17 @@ test.describe('Güvenlik', () => {
     expect(headers['referrer-policy']).toBeTruthy()
     expect(headers['permissions-policy']).toContain('camera=()')
     expect(headers['cross-origin-opener-policy']).toBe('same-origin')
+    expect(headers['cross-origin-embedder-policy']).toBe('require-corp')
+    expect(headers['cross-origin-resource-policy']).toBe('same-origin')
+    expect(headers['x-robots-tag']).toContain('noindex')
     // Sunucu yazılımının sürümü söylenmez
     expect(headers['server'] ?? '').not.toMatch(/\d/)
+  })
+
+  test('arama motorlarına dizine eklememesi söylenir', async ({ request }) => {
+    const robots = await request.get('/robots.txt')
+    expect(robots.status()).toBe(200)
+    expect(await robots.text()).toContain('Disallow: /')
   })
 
   test('API yanıtları önbelleğe alınmaz ve sıkı başlıklarla gelir', async ({ request }) => {
