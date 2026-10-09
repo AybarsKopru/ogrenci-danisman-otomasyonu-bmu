@@ -1,5 +1,6 @@
 import { Chip, type ChipProps } from '@mui/material'
 import type { AcademicStatus, ImportRowAction, ImportRowOutcome, ImportStatus, RegistrationStatus } from '../api/types.gen'
+import { tones, type Tone } from '../app/theme'
 import {
   academicStatusLabels,
   importRowActionLabels,
@@ -8,68 +9,71 @@ import {
   registrationStatusLabels,
 } from '../lib/labels'
 
-type Color = ChipProps['color']
+/**
+ * Açık zeminli, koyu yazılı durum etiketi. Durum yalnız renkle değil, her zaman yazıyla da belirtilir
+ * (renk körlüğü ve yazıcı çıktısı için).
+ */
+export function SoftChip({ tone = 'neutral', sx, ...props }: Omit<ChipProps, 'color' | 'variant'> & { tone?: Tone }) {
+  const { bg, fg } = tones[tone]
+  return <Chip {...props} sx={[{ bgcolor: bg, color: fg, '& .MuiChip-icon': { color: fg } }, ...(Array.isArray(sx) ? sx : [sx])]} />
+}
 
-const registrationColors: Record<RegistrationStatus, Color> = {
+const registrationTones: Record<RegistrationStatus, Tone> = {
   PendingApproval: 'warning',
   Approved: 'success',
   Rejected: 'error',
 }
 
-const academicColors: Record<AcademicStatus, Color> = {
+const academicTones: Record<AcademicStatus, Tone> = {
   Active: 'primary',
   Frozen: 'warning',
   Graduated: 'secondary',
-  Withdrawn: 'default',
+  Withdrawn: 'neutral',
 }
 
-const importColors: Record<ImportStatus, Color> = {
+const importTones: Record<ImportStatus, Tone> = {
   Pending: 'info',
   Ready: 'primary',
   Committing: 'info',
   Completed: 'success',
   Failed: 'error',
-  Cancelled: 'default',
-  Expired: 'default',
+  Cancelled: 'neutral',
+  Expired: 'neutral',
 }
 
-const rowActionColors: Record<ImportRowAction, Color> = {
+const rowActionTones: Record<ImportRowAction, Tone> = {
   Create: 'success',
   Update: 'primary',
-  Unchanged: 'default',
+  Unchanged: 'neutral',
   PendingRegistration: 'warning',
   Conflict: 'error',
   Invalid: 'error',
-  Ignored: 'default',
+  Ignored: 'neutral',
 }
 
-const rowOutcomeColors: Record<ImportRowOutcome, Color> = {
-  NotApplied: 'default',
+const rowOutcomeTones: Record<ImportRowOutcome, Tone> = {
+  NotApplied: 'neutral',
   Applied: 'success',
-  Skipped: 'default',
+  Skipped: 'neutral',
   Failed: 'error',
 }
 
 export const RegistrationStatusChip = ({ status }: { status: RegistrationStatus }) => (
-  <Chip label={registrationStatusLabels[status]} color={registrationColors[status]} variant="outlined" />
+  <SoftChip label={registrationStatusLabels[status]} tone={registrationTones[status]} />
 )
 
 export const AcademicStatusChip = ({ status }: { status: AcademicStatus }) => (
-  <Chip label={academicStatusLabels[status]} color={academicColors[status]} variant="outlined" />
+  <SoftChip label={academicStatusLabels[status]} tone={academicTones[status]} />
 )
 
-export const ImportStatusChip = ({ status }: { status: ImportStatus }) => (
-  <Chip label={importStatusLabels[status]} color={importColors[status]} />
-)
+export const ImportStatusChip = ({ status }: { status: ImportStatus }) => <SoftChip label={importStatusLabels[status]} tone={importTones[status]} />
 
 export const ImportRowActionChip = ({ action }: { action: ImportRowAction }) => (
-  <Chip label={importRowActionLabels[action]} color={rowActionColors[action]} variant="outlined" />
+  <SoftChip label={importRowActionLabels[action]} tone={rowActionTones[action]} />
 )
 
 export const ImportRowOutcomeChip = ({ outcome }: { outcome: ImportRowOutcome }) => (
-  <Chip label={importRowOutcomeLabels[outcome]} color={rowOutcomeColors[outcome]} variant="outlined" />
+  <SoftChip label={importRowOutcomeLabels[outcome]} tone={rowOutcomeTones[outcome]} />
 )
 
-export const ActiveChip = ({ active }: { active: boolean }) => (
-  <Chip label={active ? 'Aktif' : 'Pasif'} color={active ? 'success' : 'default'} variant="outlined" />
-)
+export const ActiveChip = ({ active }: { active: boolean }) => <SoftChip label={active ? 'Aktif' : 'Pasif'} tone={active ? 'success' : 'neutral'} />

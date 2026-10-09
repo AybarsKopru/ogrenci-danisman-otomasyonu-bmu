@@ -50,6 +50,10 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__DemoData: ${SEED_DEMO_DATA:-false}
       Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}
+      # Giriş/kayıt/şifre uç noktaları için IP başına dakikadaki istek sınırı (uçtan uca testlerde yükseltilir)
+      RateLimiting__AuthPermitLimit: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
+      # Kullanıcı başına dakikadaki toplam istek sınırı (yük testinde yükseltilir)
+      RateLimiting__GlobalPermitLimitPerMinute: ${RATE_LIMIT_GLOBAL_PER_MINUTE:-300}
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +64,7 @@ services:
     build: ./frontend
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${WEB_PORT:-8080}:8080"
     depends_on:
       - api
 
@@ -69,8 +73,8 @@ services:
     image: axllent/mailpit:v1.31.4
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8025:8025" # web arayüzü
-      - "127.0.0.1:1025:1025" # SMTP (Docker'sız "dotnet run" için)
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025" # web arayüzü
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025" # SMTP (Docker'sız "dotnet run" için)
 
 volumes:
   pgdata:

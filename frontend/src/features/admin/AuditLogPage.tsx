@@ -29,18 +29,20 @@ import { Link as RouterLink, useSearchParams } from 'react-router'
 import { adminApi, type AuditLogFilter } from '../../api/endpoints'
 import { queryKeys } from '../../api/queryKeys'
 import { AuditCategoryValues, type AuditCategory, type AuditLogDto } from '../../api/types.gen'
+import type { Tone } from '../../app/theme'
 import { DetailList } from '../../components/DetailList'
 import { ErrorAlert } from '../../components/ErrorAlert'
 import { PageHeader } from '../../components/PageHeader'
 import { EmptyState } from '../../components/StatePages'
+import { SoftChip } from '../../components/StatusChips'
 import { formatDateTime } from '../../lib/format'
 import { auditActionLabels, auditCategoryLabels, auditReasonLabels, auditTableLabels, labelOf } from '../../lib/labels'
 
 const PAGE_SIZE = 50
 const TEXT_KEYS = ['action', 'tableName', 'recordId', 'userId', 'subjectStudentId'] as const
 
-const categoryColors: Record<AuditCategory, 'default' | 'warning' | 'info'> = {
-  DataChange: 'default',
+const categoryTones: Record<AuditCategory, Tone> = {
+  DataChange: 'neutral',
   Security: 'warning',
   DataAccess: 'info',
 }
@@ -150,7 +152,7 @@ export default function AuditLogPage() {
         </Grid>
 
         {hasFilters && (
-          <Stack direction="row" spacing={1} sx={{ px: 2, pb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ px: 2, pb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
             {filter.userId && <Chip label="Seçili kullanıcının işlemleri" onDelete={() => update({ userId: undefined })} color="primary" variant="outlined" />}
             {filter.subjectStudentId && (
               <Chip label="Seçili öğrenciyle ilgili kayıtlar" onDelete={() => update({ subjectStudentId: undefined })} color="primary" variant="outlined" />
@@ -184,7 +186,7 @@ export default function AuditLogPage() {
                     <TableRow key={log.id} hover sx={{ cursor: 'pointer' }} onClick={() => setSelected(log)} selected={selected?.id === log.id}>
                       <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatDateTime(log.timestamp)}</TableCell>
                       <TableCell>
-                        <Chip label={auditCategoryLabels[log.category]} color={categoryColors[log.category]} variant="outlined" />
+                        <SoftChip label={auditCategoryLabels[log.category]} tone={categoryTones[log.category]} />
                       </TableCell>
                       <TableCell>{labelOf(auditActionLabels, log.action)}</TableCell>
                       <TableCell>{labelOf(auditTableLabels, log.tableName)}</TableCell>

@@ -18,6 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
+  const [idleSignedOut, setIdleSignedOut] = useState(false)
 
   const clearLocalState = useCallback(() => {
     session.clear()
@@ -33,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('authenticated')
       setSessionExpired(false)
       setSignedOut(false)
+      setIdleSignedOut(false)
     })
     const offExpired = session.onExpired(() => {
       clearLocalState()
@@ -70,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response.user
   }, [])
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (reason?: 'idle') => {
     try {
       await authApi.logout()
     } catch {
@@ -79,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearLocalState()
     setSessionExpired(false)
     setSignedOut(true)
+    setIdleSignedOut(reason === 'idle')
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel(CHANNEL_NAME)
       channel.postMessage('logout')
@@ -89,8 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const applySession = useCallback((response: AuthResponse) => session.apply(response), [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, sessionExpired, signedOut, login, logout, applySession }),
-    [status, user, sessionExpired, signedOut, login, logout, applySession],
+    () => ({ status, user, sessionExpired, signedOut, idleSignedOut, login, logout, applySession }),
+    [status, user, sessionExpired, signedOut, idleSignedOut, login, logout, applySession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

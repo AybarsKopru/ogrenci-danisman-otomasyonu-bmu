@@ -65,7 +65,7 @@ export default function OrganizationPage() {
       <Stack spacing={2}>
         {faculties.data?.map((faculty) => (
           <Card key={faculty.id}>
-            <Stack direction="row" spacing={1} sx={{ px: 2.5, py: 1.5, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ px: 2.5, py: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
                 {faculty.name}
               </Typography>

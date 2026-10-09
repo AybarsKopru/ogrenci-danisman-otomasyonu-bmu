@@ -1,7 +1,7 @@
 # Güncel Durum ve Oturum Devri
 
 > Her çalışma oturumunun sonunda güncellenir. Yeni oturumda "nerede kalmıştık?" sorusunun cevabı buradadır.
-> Son güncelleme: 2026-10-09
+> Son güncelleme: 2026-10-09 (Aşama 6 yarıda)
 
 ## Projenin amacı
 Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgilerini güncel olarak takip ettiği bir web platformu.
@@ -21,6 +21,24 @@ Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgile
 | 5 Frontend | #19 | Tüm roller için ekranlar (README "Ekranlar" tablosu); oturum yönetimi (token bellekte, sekmeler arası yenileme kilidi); sözleşmeden üretilen API tipleri + sözleşme testi; 63 frontend + 188 backend testi |
 
 Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle değişiklik girer.
+
+## Devam eden iş: Aşama 6 (branch `feature/hardening`, YARIM — main'e birleşmedi)
+Yapıldı (ara commit, testler geçiyor: 66 frontend testi):
+- Yeni görünüm: Inter yazı tipi, WCAG AA kontrastlı renk sistemi (app/theme.ts), koyu kenar menü, yeni giriş/kayıt ekranları,
+  yumuşak durum etiketleri (SoftChip), etiket/değer ayrımı belirgin bilgi kartları, panel ikonları, telefonda kart listesi ve katlanır filtreler.
+- Hareketsizlikte otomatik çıkış (auth/IdleTimeout.tsx, 30 dk, 1 dk önce uyarı, sekmeler arası) + testleri.
+- Backend: `Server: Kestrel` başlığı kapatıldı. nginx: COOP başlığı, assets için uzun önbellek, index.html no-cache (frontend/nginx/).
+- docker-compose: WEB_PORT, MAILPIT_*_PORT, RATE_LIMIT_AUTH_PER_MINUTE, RATE_LIMIT_GLOBAL_PER_MINUTE değişkenleri.
+- e2e/ klasörü: Playwright 1.63 + axe kurulu; e2e.env (ayrı test sistemi, port 8180), playwright.config.ts, global-setup.ts,
+  support/ (env, auth, mailpit, data). **Test dosyaları (e2e/tests) henüz yazılmadı.**
+Kalan:
+1. e2e/tests: setup (admin ilk giriş şifre değişimi), auth, registration (kayıt→Mailpit→onay), authorization (403'ler, aktarma sonrası
+   eski danışman), security (başlıklar, cookie bayrakları, token depolamada yok, not içeriğinde XSS yok), accessibility (axe), mobile.
+   Çalıştırma: `docker compose -p ogrenci-e2e --env-file e2e/e2e.env up -d --build` sonra `cd e2e && npx playwright test`.
+2. CI: docker işine E2E adımı; security.yml (gitleaks + Trivy + OWASP ZAP baseline). Depo private → CodeQL ücretli, kullanılmıyor.
+   gitleaks için e2e/e2e.env izin listesine alınmalı. Dependabot'a /e2e npm girdisi.
+3. ZAP'ı yerelde çalıştırıp bulguları düzelt; k6 ile yük testi (load/ klasörü) ve sonuçları belgele.
+4. Belgeler (README, MIMARI, CLAUDE.md ilerleme), PR, CI, merge.
 
 ## Sıradaki iş: Aşama 6 — Güvenlik sertleştirme + testler (kullanıcı komutu bekleniyor)
 - PLAN.md: Playwright uçtan uca testleri, güvenlik taraması, yük testi.

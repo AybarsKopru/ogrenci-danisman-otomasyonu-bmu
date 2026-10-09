@@ -1,10 +1,15 @@
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutlineOutlined'
+import ContactPhoneOutlined from '@mui/icons-material/ContactPhoneOutlined'
+import GroupsOutlined from '@mui/icons-material/GroupsOutlined'
+import ManageAccountsOutlined from '@mui/icons-material/ManageAccountsOutlined'
+import PendingActionsOutlined from '@mui/icons-material/PendingActionsOutlined'
+import PersonOffOutlined from '@mui/icons-material/PersonOffOutlined'
+import SupervisorAccountOutlined from '@mui/icons-material/SupervisorAccountOutlined'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import WarningAmber from '@mui/icons-material/WarningAmberOutlined'
 import {
   Box,
   Button,
-  Chip,
   Grid,
   Link,
   Stack,
@@ -26,7 +31,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { PageLoader } from '../../components/PageLoader'
 import { SectionCard } from '../../components/SectionCard'
 import { MeterRow, StatTile } from '../../components/stats'
-import { ImportStatusChip } from '../../components/StatusChips'
+import { ImportStatusChip, SoftChip } from '../../components/StatusChips'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { academicStatusLabels, roleLabels, Roles } from '../../lib/labels'
 
@@ -64,39 +69,43 @@ function DashboardContent({ data }: { data: DashboardDto }) {
   return (
     <Stack spacing={2}>
       <Grid container spacing={2}>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
-          <StatTile label="Öğrenci" value={students.total} caption={`Son 7 günde ${formatNumber(students.registeredLast7Days)} yeni kayıt`} to="/ogrenciler" />
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
+          <StatTile label="Öğrenci" icon={<GroupsOutlined />} value={students.total} caption={`Son 7 günde ${formatNumber(students.registeredLast7Days)} yeni kayıt`} to="/ogrenciler" />
         </Grid>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
           <StatTile
             label="Onay bekleyen kayıt"
+            icon={<PendingActionsOutlined />}
             value={students.pendingApproval}
             status={attention(students.pendingApproval, 'İncelenmeli')}
             to="/ogrenciler?registrationStatus=PendingApproval"
           />
         </Grid>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
           <StatTile
             label="Danışmanı olmayan"
+            icon={<PersonOffOutlined />}
             value={students.withoutAdvisor}
             status={attention(students.withoutAdvisor, 'Danışman atanmalı')}
             to="/ogrenciler?registrationStatus=Approved&hasAdvisor=false"
           />
         </Grid>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
-          <StatTile label="İletişim bilgisi eksik" value={students.incompleteContact} caption="Telefon veya veli bilgisi yok" />
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
+          <StatTile label="İletişim bilgisi eksik" icon={<ContactPhoneOutlined />} value={students.incompleteContact} caption="Telefon veya veli bilgisi yok" />
         </Grid>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
           <StatTile
             label="Danışman"
+            icon={<SupervisorAccountOutlined />}
             value={advisors.total}
             caption={`Danışman başına ort. ${formatNumber(advisors.averageLoad, 1)} öğrenci; öğrencisi olmayan ${advisors.withoutStudents}`}
             to="/danismanlar"
           />
         </Grid>
-        <Grid size={{ xs: 6, md: 4, lg: 2 }}>
+        <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
           <StatTile
             label="Kullanıcı"
+            icon={<ManageAccountsOutlined />}
             value={users.total}
             caption={`Aktif ${formatNumber(users.active)} · davet bekleyen ${formatNumber(users.pendingInvitation)}`}
             to="/kullanicilar"
@@ -149,7 +158,7 @@ function DashboardContent({ data }: { data: DashboardDto }) {
                     }
                     value={load.activeStudents}
                     max={advisors.maxLoad}
-                    detail={load.departmentName}
+                    caption={load.departmentName}
                   />
                 ))}
               </Stack>
@@ -217,7 +226,7 @@ function DashboardContent({ data }: { data: DashboardDto }) {
                           </Typography>
                         </TableCell>
                         <TableCell>
-                          <Chip label={item.isTransfer ? 'Aktarma' : 'İlk atama'} variant="outlined" color={item.isTransfer ? 'primary' : 'default'} />
+                          <SoftChip label={item.isTransfer ? 'Aktarma' : 'İlk atama'} tone={item.isTransfer ? 'primary' : 'neutral'} />
                         </TableCell>
                         <TableCell>
                           {item.isTransfer && item.fromAdvisor ? `${item.fromAdvisor} → ` : ''}
@@ -241,7 +250,7 @@ function DashboardContent({ data }: { data: DashboardDto }) {
           <Stack spacing={2}>
             <SectionCard title="Son okul aktarımı">
               {data.lastImport ? (
-                <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+                <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <ImportStatusChip status={data.lastImport.status} />
                   <Typography variant="body2">
                     {formatDateTime(data.lastImport.requestedAt)} · {formatNumber(data.lastImport.totalRows)} satır

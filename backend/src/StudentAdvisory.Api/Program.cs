@@ -16,6 +16,9 @@ using StudentAdvisory.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Yanıtlarda "Server: Kestrel" başlığı gönderilmez (saldırgana sunucu yazılımı bilgisi verilmez)
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 // --- Loglama: geliştirmede okunabilir, diğer ortamlarda log toplama sistemleri için JSON ---
 builder.Services.AddSerilog((services, logger) =>
 {

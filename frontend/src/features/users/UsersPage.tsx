@@ -5,7 +5,6 @@ import SearchIcon from '@mui/icons-material/Search'
 import {
   Button,
   Card,
-  Chip,
   Grid,
   IconButton,
   InputAdornment,
@@ -35,7 +34,7 @@ import { ErrorAlert } from '../../components/ErrorAlert'
 import { useNotify } from '../../components/notify'
 import { PageHeader } from '../../components/PageHeader'
 import { EmptyState } from '../../components/StatePages'
-import { ActiveChip } from '../../components/StatusChips'
+import { ActiveChip, SoftChip } from '../../components/StatusChips'
 import { formatDateTime } from '../../lib/format'
 import { useDebouncedValue } from '../../lib/hooks'
 import { roleLabels, Roles } from '../../lib/labels'
@@ -210,16 +209,16 @@ export default function UsersPage() {
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                           {user.roles.map((value) => (
-                            <Chip key={value} label={roleLabels[value] ?? value} variant="outlined" />
+                            <SoftChip key={value} label={roleLabels[value] ?? value} tone={value === 'Admin' ? 'primary' : 'neutral'} />
                           ))}
                         </Stack>
                       </TableCell>
                       <TableCell>
-                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                           <ActiveChip active={user.isActive} />
-                          {!user.emailConfirmed && <Chip label="Davet / doğrulama bekliyor" color="warning" variant="outlined" />}
+                          {!user.emailConfirmed && <SoftChip label="Davet / doğrulama bekliyor" tone="warning" />}
                         </Stack>
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(user.createdAt)}</TableCell>
