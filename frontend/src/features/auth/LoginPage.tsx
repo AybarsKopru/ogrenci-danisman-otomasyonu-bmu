@@ -20,7 +20,7 @@ type Values = z.infer<typeof schema>
 
 /** Giriş. Başarılı girişten sonra yönlendirmeyi AnonymousOnly yapar (dönüş adresi veya role göre ana sayfa). */
 export default function LoginPage() {
-  const { login, sessionExpired } = useAuth()
+  const { login, sessionExpired, idleSignedOut } = useAuth()
   const { control, handleSubmit, getValues } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { email: '', password: '' },
@@ -47,6 +47,9 @@ export default function LoginPage() {
       <Box component="form" noValidate onSubmit={handleSubmit((values) => loginMutation.mutate(values))}>
         <Stack spacing={2}>
           {sessionExpired && !loginMutation.error && <Alert severity="info">Oturumunuz sona erdi. Lütfen tekrar giriş yapın.</Alert>}
+          {idleSignedOut && !loginMutation.error && (
+            <Alert severity="info">Uzun süre işlem yapmadığınız için güvenliğiniz gereği oturumunuz kapatıldı.</Alert>
+          )}
           {loginMutation.error && (
             <ErrorAlert error={loginMutation.error} severity={emailNotConfirmed ? 'warning' : 'error'}>
               {emailNotConfirmed && (

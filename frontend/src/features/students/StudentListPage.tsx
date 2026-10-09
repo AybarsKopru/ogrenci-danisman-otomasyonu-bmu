@@ -3,9 +3,11 @@ import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import FilterAltOffOutlined from '@mui/icons-material/FilterAltOffOutlined'
 import SchoolOutlined from '@mui/icons-material/SchoolOutlined'
 import SearchIcon from '@mui/icons-material/Search'
+import TuneOutlined from '@mui/icons-material/TuneOutlined'
 import {
   Box,
   Button,
+  ButtonBase,
   Card,
   Chip,
   Grid,
@@ -25,9 +27,11 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
 import { advisorsApi, studentsApi, type ExportFormat, type StudentFilter } from '../../api/endpoints'
 import { errorMessage } from '../../api/http'
@@ -54,6 +58,10 @@ import { activeQuickView, PAGE_SIZES, quickViews, readListState, sortOptions, wr
 export default function StudentListPage() {
   const user = useCurrentUser()
   const staff = isStaff(user)
+  const theme = useTheme()
+  // Telefonda tablo yerine kart listesi (tablo dar ekrana sığmaz)
+  const compact = useMediaQuery(theme.breakpoints.down('sm'))
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const navigate = useNavigate()
   const notify = useNotify()
   const [params, setParams] = useSearchParams()
@@ -89,6 +97,9 @@ export default function StudentListPage() {
   const departments = selectedFaculty ? selectedFaculty.departments : (faculties.data ?? []).flatMap((faculty) => faculty.departments)
   const hasFilters = Object.values(state.filter).some((value) => value !== undefined && value !== '') || !!search
   const quickView = activeQuickView(state.filter)
+  // Telefonda arama dışındaki filtreler "Filtreler" düğmesiyle açılır
+  const phoneHidden = compact && !filtersOpen ? { display: 'none' } : undefined
+  const activeFilterCount = Object.entries(state.filter).filter(([key, value]) => key !== 'sort' && value !== undefined && value !== '').length
   const data = students.data
 
   return (
@@ -164,7 +175,19 @@ export default function StudentListPage() {
                 }}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+            {compact && (
+              <Grid size={12}>
+                <Button
+                  size="small"
+                  startIcon={<TuneOutlined />}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  aria-expanded={filtersOpen}
+                >
+                  {filtersOpen ? 'Filtreleri gizle' : `Filtreler${activeFilterCount ? ` (${activeFilterCount})` : ''}`}
+                </Button>
+              </Grid>
+            )}
+            <Grid size={{ xs: 12, sm: 6, md: 4 }} sx={phoneHidden}>
               <TextField
                 select
                 label="Fakülte"
@@ -179,7 +202,7 @@ export default function StudentListPage() {
                 ))}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }} sx={phoneHidden}>
               <TextField
                 select
                 label="Bölüm"
@@ -194,7 +217,7 @@ export default function StudentListPage() {
                 ))}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: staff ? 2 : 3 }}>
+            <Grid size={{ xs: 6, md: staff ? 2 : 3 }} sx={phoneHidden}>
               <TextField
                 select
                 label="Sınıf"
@@ -209,7 +232,7 @@ export default function StudentListPage() {
                 ))}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: staff ? 2 : 3 }}>
+            <Grid size={{ xs: 6, md: staff ? 2 : 3 }} sx={phoneHidden}>
               <TextField
                 select
                 label="Akademik durum"
@@ -226,7 +249,7 @@ export default function StudentListPage() {
             </Grid>
             {staff && (
               <>
-                <Grid size={{ xs: 6, md: 2 }}>
+                <Grid size={{ xs: 6, md: 2 }} sx={phoneHidden}>
                   <TextField
                     select
                     label="Kayıt durumu"
@@ -243,7 +266,7 @@ export default function StudentListPage() {
                     ))}
                   </TextField>
                 </Grid>
-                <Grid size={{ xs: 6, md: 2 }}>
+                <Grid size={{ xs: 6, md: 2 }} sx={phoneHidden}>
                   <TextField
                     select
                     label="Danışman"
@@ -257,7 +280,7 @@ export default function StudentListPage() {
                 </Grid>
               </>
             )}
-            <Grid size={{ xs: 12, md: staff ? 4 : 6 }}>
+            <Grid size={{ xs: 12, md: staff ? 4 : 6 }} sx={phoneHidden}>
               <TextField
                 select
                 label="Sıralama"
@@ -274,7 +297,7 @@ export default function StudentListPage() {
           </Grid>
 
           {(advisorId || hasFilters) && (
-            <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
               {advisorId && (
                 <Chip
                   label={`Danışman: ${advisor.data?.fullName ?? '…'}`}
@@ -318,64 +341,98 @@ export default function StudentListPage() {
 
         {data && data.items.length > 0 && (
           <>
-            <TableContainer>
-              <Table size="small" aria-label="Öğrenci listesi">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Öğrenci no</TableCell>
-                    <TableCell>Ad soyad</TableCell>
-                    <TableCell>Bölüm</TableCell>
-                    <TableCell>Sınıf</TableCell>
-                    <TableCell>Akademik durum</TableCell>
-                    {staff && <TableCell>Kayıt durumu</TableCell>}
-                    {staff && <TableCell>Danışman</TableCell>}
-                    {staff && <TableCell>Kayıt tarihi</TableCell>}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {data.items.map((student) => (
-                    <TableRow key={student.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/ogrenciler/${student.id}`)}>
-                      <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{student.studentNumber}</TableCell>
-                      <TableCell>
-                        <Link component={RouterLink} to={`/ogrenciler/${student.id}`} onClick={(event) => event.stopPropagation()} underline="hover" sx={{ fontWeight: 500 }}>
-                          {student.firstName} {student.lastName}
-                        </Link>
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {student.email}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        {student.departmentName}
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {student.departmentCode}
-                        </Typography>
-                      </TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{classYearLabel(student.classYear)}</TableCell>
-                      <TableCell>
+            {compact ? (
+              <Box component="ul" aria-label="Öğrenci listesi" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                {data.items.map((student) => (
+                  <Box component="li" key={student.id} sx={{ borderTop: 1, borderColor: 'divider' }}>
+                    <ButtonBase
+                      component={RouterLink}
+                      to={`/ogrenciler/${student.id}`}
+                      sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.5, '&:hover': { bgcolor: 'action.hover' } }}
+                    >
+                      <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.main' }}>
+                            {student.firstName} {student.lastName}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" component="div">
+                            {student.studentNumber} · {student.departmentCode} · {classYearLabel(student.classYear)}
+                          </Typography>
+                        </Box>
                         <AcademicStatusChip status={student.academicStatus} />
-                      </TableCell>
+                      </Stack>
                       {staff && (
-                        <TableCell>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                           <RegistrationStatusChip status={student.registrationStatus} />
-                        </TableCell>
+                          <Typography variant="caption" color={student.currentAdvisor ? 'text.secondary' : 'warning.main'}>
+                            {student.currentAdvisor ? student.currentAdvisor.fullName : 'Danışman atanmadı'}
+                          </Typography>
+                        </Stack>
                       )}
-                      {staff && (
-                        <TableCell>
-                          {student.currentAdvisor ? (
-                            student.currentAdvisor.fullName
-                          ) : (
-                            <Typography variant="body2" color={student.registrationStatus === 'Approved' ? 'warning.main' : 'text.secondary'}>
-                              Atanmadı
-                            </Typography>
-                          )}
-                        </TableCell>
-                      )}
-                      {staff && <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(student.submittedAt)}</TableCell>}
+                    </ButtonBase>
+                  </Box>
+                ))}
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table size="small" aria-label="Öğrenci listesi">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Öğrenci no</TableCell>
+                      <TableCell>Ad soyad</TableCell>
+                      <TableCell>Bölüm</TableCell>
+                      <TableCell>Sınıf</TableCell>
+                      <TableCell>Akademik durum</TableCell>
+                      {staff && <TableCell>Kayıt durumu</TableCell>}
+                      {staff && <TableCell>Danışman</TableCell>}
+                      {staff && <TableCell>Kayıt tarihi</TableCell>}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+                  </TableHead>
+                  <TableBody>
+                    {data.items.map((student) => (
+                      <TableRow key={student.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/ogrenciler/${student.id}`)}>
+                        <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{student.studentNumber}</TableCell>
+                        <TableCell sx={{ minWidth: 190 }}>
+                          <Link component={RouterLink} to={`/ogrenciler/${student.id}`} onClick={(event) => event.stopPropagation()} underline="hover" sx={{ fontWeight: 500 }}>
+                            {student.firstName} {student.lastName}
+                          </Link>
+                          <Typography variant="caption" color="text.secondary" component="div">
+                            {student.email}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 220 }}>
+                          {student.departmentName}
+                          <Typography variant="caption" color="text.secondary" component="div">
+                            {student.departmentCode}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{classYearLabel(student.classYear)}</TableCell>
+                        <TableCell>
+                          <AcademicStatusChip status={student.academicStatus} />
+                        </TableCell>
+                        {staff && (
+                          <TableCell>
+                            <RegistrationStatusChip status={student.registrationStatus} />
+                          </TableCell>
+                        )}
+                        {staff && (
+                          <TableCell sx={{ minWidth: 180 }}>
+                            {student.currentAdvisor ? (
+                              student.currentAdvisor.fullName
+                            ) : (
+                              <Typography variant="body2" color={student.registrationStatus === 'Approved' ? 'warning.main' : 'text.secondary'}>
+                                Atanmadı
+                              </Typography>
+                            )}
+                          </TableCell>
+                        )}
+                        {staff && <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(student.submittedAt)}</TableCell>}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
             <TablePagination
               component="div"
               count={data.totalCount}

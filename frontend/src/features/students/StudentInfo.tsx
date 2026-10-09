@@ -1,9 +1,9 @@
-import { Box, Chip, Link, Paper, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Link, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { ContactInfoDto, PersonalInfoDto, StudentDetailDto } from '../../api/types.gen'
 import { DetailList } from '../../components/DetailList'
 import { SectionCard } from '../../components/SectionCard'
-import { AcademicStatusChip, RegistrationStatusChip } from '../../components/StatusChips'
+import { AcademicStatusChip, RegistrationStatusChip, SoftChip } from '../../components/StatusChips'
 import { formatDate, formatDateTime, formatPhone } from '../../lib/format'
 import { classYearLabel, genderLabels, guardianRelationshipLabels } from '../../lib/labels'
 
@@ -84,10 +84,10 @@ export function GuardiansCard({ contact, action }: { contact: ContactInfoDto; ac
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
           {contact.guardians.map((guardian) => (
             <Paper key={guardian.id} variant="outlined" sx={{ p: 2 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5, mb: 1 }}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
                 <Typography variant="subtitle2">{guardian.fullName}</Typography>
-                <Chip label={guardianRelationshipLabels[guardian.relationship]} variant="outlined" />
-                {guardian.isEmergencyContact && <Chip label="Acil durumda aranacak" color="warning" variant="outlined" />}
+                <SoftChip label={guardianRelationshipLabels[guardian.relationship]} />
+                {guardian.isEmergencyContact && <SoftChip label="Acil durumda aranacak" tone="warning" />}
               </Stack>
               <Typography variant="body2">{phoneLink(guardian.phone)}</Typography>
               {guardian.email && <Typography variant="body2">{emailLink(guardian.email)}</Typography>}

@@ -9,7 +9,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   IconButton,
   LinearProgress,
   MenuItem,
@@ -28,6 +27,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ErrorAlert } from '../../components/ErrorAlert'
 import { useNotify } from '../../components/notify'
 import { EmptyState } from '../../components/StatePages'
+import { SoftChip } from '../../components/StatusChips'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { noteTypeLabels } from '../../lib/labels'
 import { NoteDialog } from './NoteDialog'
@@ -111,8 +111,8 @@ export function NotesPanel({ studentId }: { studentId: string }) {
           <CardContent>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
               <Box sx={{ minWidth: 0 }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5, mb: 0.5 }}>
-                  <Chip label={noteTypeLabels[note.type]} color={note.type === 'General' ? 'default' : 'primary'} variant="outlined" />
+                <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
+                  <SoftChip label={noteTypeLabels[note.type]} tone={note.type === 'General' ? 'neutral' : 'primary'} />
                   {note.meetingDate && (
                     <Typography variant="body2" color="text.secondary">
                       {formatDate(note.meetingDate)}
@@ -138,7 +138,7 @@ export function NotesPanel({ studentId }: { studentId: string }) {
                 </Stack>
               ) : (
                 <Tooltip title="Bu notu önceki danışman yazdı; yalnızca okuyabilirsiniz.">
-                  <Chip label="Salt okunur" variant="outlined" />
+                  <SoftChip label="Salt okunur" />
                 </Tooltip>
               )}
             </Stack>

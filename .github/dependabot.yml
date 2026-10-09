@@ -28,6 +28,16 @@ updates:
       test:
         patterns: ["vitest", "@testing-library/*", "jsdom"]
 
+  # Uçtan uca testler: Playwright paketleri aynı sürümde kalmalı (playwright-core, axe eklentisinin de kullandığı çekirdek)
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      playwright:
+        patterns: ["@playwright/*", "playwright-core", "@axe-core/*"]
+
   - package-ecosystem: docker
     directories: ["/backend", "/frontend"]
     schedule:

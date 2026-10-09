@@ -10,8 +10,10 @@ export interface AuthContextValue {
   sessionExpired: boolean
   /** Kullanıcı bilerek çıkış yaptı (bu sekmede veya başka sekmede): giriş sayfası önceki sayfaya dönüş adresi tutmaz */
   signedOut: boolean
+  /** Oturum, uzun süre işlem yapılmadığı için kapatıldı (giriş sayfasında bilgi verilir) */
+  idleSignedOut: boolean
   login: (email: string, password: string) => Promise<UserInfo>
-  logout: () => Promise<void>
+  logout: (reason?: 'idle') => Promise<void>
   /** Şifre değiştirme / davet kabulünden dönen yeni oturumu uygular. */
   applySession: (response: AuthResponse) => void
 }

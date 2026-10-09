@@ -1,0 +1,10 @@
+# OWASP ZAP temel tarama (zap-baseline.py -c) kuralları. Biçim: kural no <TAB> IGNORE|WARN|FAIL <TAB> gerekçe
+# Burada olmayan her kural WARN sayılır ve CI taramasını kırmızı yapar: yeni bir bulgu ya düzeltilir ya da gerekçesiyle buraya eklenir.
+# Ayrıntı: docs/GUVENLIK_TESTLERI.md
+10055	IGNORE	(Kabul edilen risk) CSP style-src unsafe-inline: MUI/Emotion stilleri çalışma anında ekler. script-src yalnızca self olduğundan script enjeksiyonu engelli.
+10049	IGNORE	(Bilinçli) Önbellek politikası: API no-store, index.html no-cache, adı içerikle değişen dosyalar uzun süre önbellekte.
+10109	IGNORE	(Bilgi) Modern web uygulaması (SPA); tarama yöntemiyle ilgili bilgilendirme.
+10096	IGNORE	(Yanlış alarm) Derlenmiş kütüphane kodundaki sabit sayı zaman damgası sanılıyor.
+10027	IGNORE	(Yanlış alarm) Küçültülmüş kütüphane kodundaki USER/SELECT gibi sözcükler yorum sanılıyor.
+10062	IGNORE	(Yanlış alarm) Yanıttaki rastgele iz numarasının (traceId) rakamları kredi kartı sanılıyor; sistem ödeme bilgisi işlemez.
+100001	IGNORE	(Bilinçli) API taramasında API dışı adresler uygulama sayfasını (HTML) döndürür: tek sayfalık uygulamada bilinmeyen yollar index.html'e düşer.

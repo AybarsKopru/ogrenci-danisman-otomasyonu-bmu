@@ -1,7 +1,7 @@
 # Güncel Durum ve Oturum Devri
 
 > Her çalışma oturumunun sonunda güncellenir. Yeni oturumda "nerede kalmıştık?" sorusunun cevabı buradadır.
-> Son güncelleme: 2026-10-09
+> Son güncelleme: 2026-10-10 (Aşama 6 bitti)
 
 ## Projenin amacı
 Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgilerini güncel olarak takip ettiği bir web platformu.
@@ -19,19 +19,18 @@ Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgile
 | 3 Notlar + aktarım | #14 | Şifreli danışman notları (aktarmayla yeni danışmana geçer); okul sisteminden önizle→onayla aktarımı (mock); Excel/PDF dışa aktarma (TC ve veli bilgisi olmadan) |
 | 4 Audit log + panel | #15 | Otomatik ve değiştirilemez log (DB tetikleyicisi); güvenlik ve kişisel veri erişim olayları; TC maskeli, not içeriği `[gizli]`; `GET /api/v1/admin/dashboard`, `GET /api/v1/admin/audit-logs` |
 | 5 Frontend | #19 | Tüm roller için ekranlar (README "Ekranlar" tablosu); oturum yönetimi (token bellekte, sekmeler arası yenileme kilidi); sözleşmeden üretilen API tipleri + sözleşme testi; 63 frontend + 188 backend testi |
+| 6 Sertleştirme + testler | #23 | Yeni görünüm; hareketsizlikte otomatik çıkış; 38 Playwright uçtan uca testi (kayıt→doğrulama→onay, 403 sınırları, aktarma, güvenlik başlıkları, XSS, axe, mobil) CI'da; gitleaks/Trivy/ZAP taramaları (`security.yml`); k6 yük testi. Sonuçlar: docs/GUVENLIK_TESTLERI.md |
 
 Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle değişiklik girer.
 
-## Sıradaki iş: Aşama 6 — Güvenlik sertleştirme + testler (kullanıcı komutu bekleniyor)
-- PLAN.md: Playwright uçtan uca testleri, güvenlik taraması, yük testi.
-- Önerilen kapsam (kullanıcıyla netleştirilecek, CLAUDE.md'de de yazılı):
-  - Playwright: giriş/çıkış, kayıt → e-posta doğrulama (Mailpit) → onay → danışman atama, aktarma sonrası eski danışmanın 403 alması, öğrencinin TC değiştirememesi.
-  - Ortak bilgisayarlar için hareketsizlikte otomatik çıkış (ör. 30 dk).
-  - Mobil görünümün tarayıcıda kontrolü (ekranlar duyarlı yazıldı ama dar ekranda gözle bakılmadı).
-  - Erişilebilirlik taraması (axe), bağımlılık/güvenlik taraması (ör. OWASP ZAP), yük testi (k6).
-- Sonra Aşama 7: Neon + Render + Vercel.
+## Sıradaki iş: Aşama 7 — Deploy (kullanıcı komutu bekleniyor)
+- Karar: Vercel (frontend) + Render (backend) + Neon (Postgres), ücretsiz planlar; canlıya yalnızca demo veri (ayrıntı CLAUDE.md).
+- Yapılacaklar: aynı origin (Vercel rewrite `/api/*` → Render), Render arkasında gerçek istemci IP'si, HTTP tabanlı e-posta servisi
+  (Resend/Brevo), yeni JWT/şifreleme anahtarları, demo verisi ve API dokümantasyonu kapalı, canlı duman testi.
+- Aşama 6'dan notlar: Render ücretsiz plan çok zayıf (0,1 CPU); yerel yük testi sonuçları canlıya aktarılamaz. Canlıda yük testi yapılmaz.
 
 ## Bekleyen konular
+- **`security.yml` zorunlu kontrol değil.** İstenirse GitHub ruleset'e (gitleaks, trivy, zap) eklenebilir; kullanıcıya sorulacak.
 - **Dependabot PR'ları:** Yaklaşık 10 tane açık. Kullanıcıyla birlikte incelenecek, kullanıcı onayı olmadan merge edilmeyecek.
   Frontend için gruplama eklendi (MUI, React, form, test paketleri tek PR'da gelir). React Router 8 ve TypeScript 7 gibi büyük sürümler ayrıca değerlendirilmeli.
 - **Okulun gerçek API'si:** Anahtar ve belgeler bekleniyor. Gelince `ISchoolRegistryClient` için HTTP uygulaması yazılacak.

@@ -7,6 +7,8 @@ import { formatNumber } from '../lib/format'
 interface StatTileProps {
   label: string
   value: number | string
+  /** Etiketin solunda, açık mavi kare içinde gösterilen simge */
+  icon?: ReactNode
   /** Değerin altında kısa açıklama */
   caption?: ReactNode
   /** Dikkat gerektiren durum (ör. onay bekleyen kayıt): ikon + metinle birlikte gösterilir, yalnız renkle değil */
@@ -19,13 +21,33 @@ interface StatTileProps {
 }
 
 /** Tek bir sayı ve etiketi (KPI kutucuğu). Değer büyük ve okunaklı; durum bilgisi ikon + metinle verilir. */
-export function StatTile({ label, value, caption, status, to, onClick, selected }: StatTileProps) {
+export function StatTile({ label, value, icon, caption, status, to, onClick, selected }: StatTileProps) {
   const content = (
-    <Box sx={{ p: 2, width: '100%', textAlign: 'left' }}>
-      <Typography variant="body2" color="text.secondary">
-        {label}
-      </Typography>
-      <Typography variant="h4" component="div" sx={{ fontWeight: 600, mt: 0.5, lineHeight: 1.2 }}>
+    <Box sx={{ p: 2.25, width: '100%', textAlign: 'left' }}>
+      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="overline" component="div" sx={{ textTransform: 'uppercase', lineHeight: 1.35 }}>
+          {label}
+        </Typography>
+        {icon && (
+          <Box
+            aria-hidden
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: 2,
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+              bgcolor: '#dbeafe',
+              color: '#1d4ed8',
+              '& svg': { fontSize: 19 },
+            }}
+          >
+            {icon}
+          </Box>
+        )}
+      </Stack>
+      <Typography variant="h4" component="div" sx={{ fontWeight: 700, mt: 0.75, lineHeight: 1.15, color: 'text.primary' }}>
         {typeof value === 'number' ? formatNumber(value) : value}
       </Typography>
       {status && (
@@ -74,14 +96,17 @@ interface MeterRowProps {
   value: number
   /** Çubuğun tam dolu olduğu değer (ör. toplam veya en yüksek değer) */
   max: number
+  /** Değerin yanında küçük ek bilgi (ör. yüzde) */
   detail?: string
+  /** Etiketin altında ikinci satır (ör. danışmanın bölümü) */
+  caption?: string
 }
 
 /**
  * Oran çubuğu: tek renk tonu; dolu kısım ana renk, boş kısım aynı rengin açık tonu.
  * Sayı her zaman metin olarak da yazılır (renk tek başına bilgi taşımaz).
  */
-export function MeterRow({ label, value, max, detail }: MeterRowProps) {
+export function MeterRow({ label, value, max, detail, caption }: MeterRowProps) {
   const ratio = max > 0 ? Math.min(1, value / max) : 0
   return (
     <Box>
@@ -98,6 +123,11 @@ export function MeterRow({ label, value, max, detail }: MeterRowProps) {
           )}
         </Typography>
       </Stack>
+      {caption && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: -0.5, mb: 0.25 }} noWrap>
+          {caption}
+        </Typography>
+      )}
       <Tooltip title={`${formatNumber(value)} / ${formatNumber(max)}`} placement="top">
         <Box role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} sx={{ py: 0.5 }}>
           <Box sx={{ height: 8, borderRadius: 4, bgcolor: (t) => alpha(t.palette.primary.main, 0.12), overflow: 'hidden' }}>

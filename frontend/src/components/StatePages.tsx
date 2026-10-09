@@ -16,7 +16,25 @@ interface StateProps {
 export function EmptyState({ icon, title, description, action }: StateProps) {
   return (
     <Box sx={{ textAlign: 'center', py: 6, px: 2, color: 'text.secondary' }}>
-      {icon && <Box sx={{ mb: 1, '& svg': { fontSize: 48 } }}>{icon}</Box>}
+      {icon && (
+        <Box
+          aria-hidden
+          sx={{
+            width: 64,
+            height: 64,
+            mx: 'auto',
+            mb: 2,
+            borderRadius: '50%',
+            display: 'grid',
+            placeItems: 'center',
+            bgcolor: '#dbeafe',
+            color: '#1d4ed8',
+            '& svg': { fontSize: 30 },
+          }}
+        >
+          {icon}
+        </Box>
+      )}
       <Typography variant="h6" color="text.primary">
         {title}
       </Typography>

@@ -1,0 +1,18 @@
+# Gizli bilgi taraması (gitleaks) ayarları. Varsayılan kurallar aynen kullanılır; yalnızca bilinçli olarak
+# commit'lenen ve gerçek bir ortamda asla kullanılmayan test değerleri hariç tutulur.
+# Gerçek anahtarlar yalnızca .env dosyasında durur (.gitignore'da).
+title = "ogrenci-danisman gitleaks ayarları"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Yalnızca testlere ait sahte şifre ve anahtarlar"
+paths = [
+  # Backend testleri: Testcontainers ile her çalıştırmada sıfırdan kurulan veritabanı ve test hesapları
+  '''(^|/)backend/tests/''',
+  # Uçtan uca testlerin geçici sistemi (e2e/e2e.env) ve test hesapları
+  '''(^|/)e2e/''',
+]
+# Kod yorumundaki ayar adı ("Api:EnableDocs=true") anahtar sanılıyor
+regexes = ['''EnableDocs=true''']

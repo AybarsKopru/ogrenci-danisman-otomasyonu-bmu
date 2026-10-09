@@ -145,6 +145,23 @@ cd backend && dotnet test     # Docker açık olmalı: testler gerçek bir Postg
 cd frontend && npm test       # ekran ve kural testleri (Vitest + Testing Library, backend taklit edilir)
 ```
 
+### Uçtan uca testler (Playwright)
+Gerçek tarayıcıyla gerçek sistem denenir: giriş/çıkış, kayıt → e-posta doğrulama (Mailpit) → onay → danışman ataması,
+yetki sınırları (aktarma sonrası eski danışmanın 403 alması dahil), güvenlik başlıkları ve cookie bayrakları, XSS,
+erişilebilirlik (axe, WCAG 2.1 AA) ve telefon görünümü. Testler geliştirme sistemine dokunmaz; ayrı bir test sistemi kurulur
+(`e2e/e2e.env`, port 8180, yalnızca test anahtarları):
+```bash
+docker compose -p ogrenci-e2e --env-file e2e/e2e.env up -d --build   # test sistemini kur
+cd e2e && npm ci && npx playwright install chromium                   # ilk seferde
+npx playwright test                                                   # testleri çalıştır (rapor: npx playwright show-report)
+docker compose -p ogrenci-e2e --env-file e2e/e2e.env down -v          # test sistemini sil
+```
+İlk test, Admin'in ilk girişte şifre değiştirmesini dener; tekrar çalıştırmadan önce sistemi `down -v` ile sıfırlamak en temizidir.
+
+### Güvenlik taraması ve yük testi
+CI'da gitleaks (gizli bilgi), Trivy (imaj açıkları) ve OWASP ZAP (çalışan sistem) taramaları çalışır; yük testi k6 ile elle yapılır.
+Nasıl çalıştırılacakları, son sonuçlar ve bilinçli olarak kabul edilen riskler: [docs/GUVENLIK_TESTLERI.md](docs/GUVENLIK_TESTLERI.md).
+
 ## Proje Yapısı
 ```
 backend/
@@ -160,5 +177,8 @@ frontend/
   src/components   Ortak bileşenler (form alanları, hata kutuları, durum etiketleri...)
   src/features     Ekranlar (auth, registration, students, notes, me, advisors, imports, users, organization, admin)
   src/lib          Doğrulama kuralları (backend ile aynı), biçimlendirme, Türkçe etiketler
-docs/       Mimari ve güvenlik kararları
+e2e/        Uçtan uca testler (Playwright + axe) ve test sisteminin ayarları (e2e.env)
+load/       Yük testi (k6)
+security/   OWASP ZAP tarama kuralları (kabul edilen riskler gerekçeleriyle)
+docs/       Mimari ve güvenlik kararları, güvenlik testleri ve sonuçları, oturum devri
 ```
