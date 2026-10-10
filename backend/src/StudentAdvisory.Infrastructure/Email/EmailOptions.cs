@@ -12,8 +12,14 @@ public sealed class AppOptions
     /// </summary>
     public string PublicBaseUrl { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Bağlantılar token taşıdığı için adres https olmalıdır; http yalnızca bu bilgisayardaki deneme sistemleri
+    /// (localhost / 127.0.0.1) için kabul edilir.
+    /// </summary>
     public static bool IsValidBaseUrl(string? url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)
+        && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 }
 
 public enum SmtpSecurity

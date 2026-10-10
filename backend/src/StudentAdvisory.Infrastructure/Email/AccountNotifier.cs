@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Application.Registration;
 using StudentAdvisory.Infrastructure.Identity;
 using StudentAdvisory.Infrastructure.Persistence;
 
@@ -16,13 +17,14 @@ public sealed class AccountNotifier(
     UserManager<ApplicationUser> userManager,
     AppDbContext db,
     IOptions<AppOptions> appOptions,
+    IOptions<RegistrationOptions> registrationOptions,
     TimeProvider timeProvider) : IAccountNotifier
 {
     public async Task QueueEmailConfirmationAsync(Guid userId, CancellationToken cancellationToken)
     {
         var user = await GetUserAsync(userId);
         var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
-        Enqueue(user.Email!, EmailTemplates.EmailConfirmation(AppName, user.FullName, Link("eposta-dogrula", user.Id, token)));
+        Enqueue(user.Email!, EmailTemplates.EmailConfirmation(AppName, user.FullName, Link("eposta-dogrula", user.Id, token), registrationOptions.Value.UnconfirmedRetentionDays));
     }
 
     public async Task QueueInvitationAsync(Guid userId, CancellationToken cancellationToken)

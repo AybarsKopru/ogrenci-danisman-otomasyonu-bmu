@@ -48,6 +48,9 @@ Api katmanı bunları HTTP yanıtına çevirir.
   personel hesapları **davet bağlantısıyla** açılır, unutulan şifre **sıfırlama bağlantısıyla** yenilenir
 - E-posta bağlantılarındaki token'lar türüne göre ayrıdır ve süreleri farklıdır: şifre sıfırlama 2 saat (tek kullanımlık),
   e-posta doğrulama 3 gün, davet 7 gün. Bir türün token'ı diğerinde kullanılamaz
+- Bu bağlantıları imzalayan Data Protection anahtarları veritabanında **şifreli** saklanır (`ENCRYPTION_KEY`'den türetilen anahtarla
+  AES-256-GCM): veritabanının bir kopyasını ele geçiren biri sahte şifre sıfırlama bağlantısı üretemez. Bağlantı adresi
+  (`App:PublicBaseUrl`) `https` olmalıdır; `http` yalnızca `localhost` deneme sistemlerinde kabul edilir
 
 ## 4. Yetkilendirme
 1. **Rol politikası** (Api): uç noktaya hangi rollerin girebileceği. `[Authorize]` konulmayan uç nokta varsayılan olarak kapalıdır
@@ -72,6 +75,10 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - Kayıtta KVKK aydınlatma metni onaylanır; onaylanan **metin sürümü ve zamanı** saklanır. Metin değişince sürüm artırılır
 - Bilinçli olarak tutulmayan veriler: sağlık, kan grubu, engel durumu, din, anne/baba adı
 - Kayıt formunda bir çakışma olduğunda (aynı TC / e-posta) **hangi alanın** çakıştığı söylenmez: başkasının kayıtlı olup olmadığı öğrenilemez
+- E-postası **7 gün** içinde doğrulanmayan ve onaylanmamış öz kayıtlar (öğrenci, veliler, hesap) saatlik arka plan işiyle silinir
+  (`Registration:UnconfirmedRetentionDays`). Böylece başkasının TC'siyle açılıp hiç doğrulanmayan bir kayıt gerçek öğrencinin kaydını
+  süresiz engelleyemez. Yalnızca şifresi olan öz kayıtlar silinir; personel davetleri ve Öğrenci İşleri / okul aktarımının açtığı hesaplar,
+  onaylanmış veya danışman atanmış kayıtlar hiç silinmez. Silme otomatik değişiklik loguna ve `UnconfirmedRegistrationDeleted` olayına düşer
 - API yanıtları `Cache-Control: no-store` ile döner (tarayıcı/proxy önbelleğinde kişisel veri kalmaz)
 - Loglarda kişisel veri yok: istek logları sorgu metnini (`?search=...`) içermez; nginx de sorgu metnini loglamaz
 
@@ -82,7 +89,7 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - Eşzamanlılık: PostgreSQL `xmin` sistem sütunu sürüm olarak kullanılır
 - Türkçe: isim sütunları Türkçe sıralama kuralıyla (ICU `tr-TR`) sıralanır; arama Türkçe karakterden bağımsızdır
   ("celik" → "Çelik") ve trigram indeksiyle hızlıdır
-- Silme yok: hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
+- Silme yok (tek istisna: süresi dolan doğrulanmamış öz kayıtlar, bkz. §5): hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
 
 ## 7. Danışman notları
 - Erişim: yalnızca öğrencinin **şu anki** danışmanı (her istekte veritabanından kontrol). Admin, Okul Yetkilisi ve öğrenci not içeriğini göremez
@@ -135,6 +142,7 @@ Api katmanı bunları HTTP yanıtına çevirir.
   (başka sitelerle süreç ve kaynak paylaşımı yok), `X-Robots-Tag: noindex` + `robots.txt` (arama motorlarında listelenmez), sürüm bilgisi gizli
 - Docker imajları root olmayan kullanıcıyla çalışır; web imajı nginx'in kararlı sürüm hattını kullanır ve derlemede işletim sistemi yamalarını alır
 - **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`)
+- **İstek boyutu:** gövde en fazla 1 MB (Kestrel + nginx, aşılınca `413`); sistemde dosya yükleme yoktur
 - Reverse proxy arkasında gerçek istemci IP'si `X-Forwarded-For` ile alınır; nginx istemcinin gönderdiği değeri ezer (sahtelenemez)
 - Uygulama açılışta zorunlu ayarları doğrular; eksik/zayıf anahtarla hiç başlamaz
 

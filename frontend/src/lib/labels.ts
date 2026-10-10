@@ -122,6 +122,7 @@ export const auditActionLabels: Record<string, string> = {
   EmailConfirmed: 'E-posta doğrulandı',
   InvitationAccepted: 'Davet kabul edildi',
   SessionTheftSuspected: 'Oturum çalınma şüphesi',
+  UnconfirmedRegistrationDeleted: 'Doğrulanmamış kayıt silindi',
   StudentViewed: 'Öğrenci bilgisi görüntülendi',
   NotesViewed: 'Notlar görüntülendi',
   StudentsExported: 'Öğrenci listesi dışa aktarıldı',

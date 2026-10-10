@@ -30,6 +30,7 @@ public static class AuditActions
     public const string EmailConfirmed = "EmailConfirmed";
     public const string InvitationAccepted = "InvitationAccepted";
     public const string SessionTheftSuspected = "SessionTheftSuspected";
+    public const string UnconfirmedRegistrationDeleted = "UnconfirmedRegistrationDeleted";
 
     public const string StudentViewed = "StudentViewed";
     public const string NotesViewed = "NotesViewed";
