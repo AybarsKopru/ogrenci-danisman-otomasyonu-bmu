@@ -34,6 +34,17 @@ public sealed class RegistrationOptions
     /// <summary>Güncel KVKK aydınlatma metni sürümü. Metin değişince artırılır; öğrenci güncel sürümü onaylamalıdır.</summary>
     public string KvkkConsentVersion { get; set; } = "2026-10";
 
+    /// <summary>
+    /// E-postası bu kadar gün içinde doğrulanmayan (ve onaylanmamış) öğrenci kayıtları silinir. Böylece başkasının
+    /// TC'si / öğrenci numarasıyla açılıp hiç doğrulanmayan bir kayıt, gerçek öğrencinin kaydını sonsuza kadar engelleyemez.
+    /// </summary>
+    public int UnconfirmedRetentionDays { get; set; } = 7;
+
+    /// <summary>Doğrulanmamış kayıt temizliği arka planda çalışsın mı (testlerde elle çalıştırılır).</summary>
+    public bool CleanupWorkerEnabled { get; set; } = true;
+
+    public int CleanupIntervalMinutes { get; set; } = 60;
+
     /// <summary>Tanımlı alan adları (ortam değişkeninden boş gelen değerler yok sayılır).</summary>
     public IReadOnlyList<string> EffectiveEmailDomains =>
         [.. AllowedEmailDomains.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim())];

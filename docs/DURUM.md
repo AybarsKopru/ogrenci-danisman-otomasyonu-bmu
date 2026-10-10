@@ -1,7 +1,7 @@
 # Güncel Durum ve Oturum Devri
 
 > Her çalışma oturumunun sonunda güncellenir. Yeni oturumda "nerede kalmıştık?" sorusunun cevabı buradadır.
-> Son güncelleme: 2026-10-10 (Aşama 6 bitti)
+> Son güncelleme: 2026-10-10 (Aşama 6 + canlı öncesi güvenlik incelemesi bitti)
 
 ## Projenin amacı
 Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgilerini güncel olarak takip ettiği bir web platformu.
@@ -20,6 +20,7 @@ Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgile
 | 4 Audit log + panel | #15 | Otomatik ve değiştirilemez log (DB tetikleyicisi); güvenlik ve kişisel veri erişim olayları; TC maskeli, not içeriği `[gizli]`; `GET /api/v1/admin/dashboard`, `GET /api/v1/admin/audit-logs` |
 | 5 Frontend | #19 | Tüm roller için ekranlar (README "Ekranlar" tablosu); oturum yönetimi (token bellekte, sekmeler arası yenileme kilidi); sözleşmeden üretilen API tipleri + sözleşme testi; 63 frontend + 188 backend testi |
 | 6 Sertleştirme + testler | #23 | Yeni görünüm; hareketsizlikte otomatik çıkış; 38 Playwright uçtan uca testi (kayıt→doğrulama→onay, 403 sınırları, aktarma, güvenlik başlıkları, XSS, axe, mobil) CI'da; gitleaks/Trivy/ZAP taramaları (`security.yml`); k6 yük testi. Sonuçlar: docs/GUVENLIK_TESTLERI.md |
+| Canlı öncesi inceleme | `feature/pre-deploy-hardening` | Baştan sona güvenlik incelemesi + 45 canlı saldırı denemesi. Düzeltilenler: Data Protection anahtarları veritabanında şifreli; 7 günde doğrulanmayan öz kayıtlar siliniyor (TC işgaline karşı); `App:PublicBaseUrl` yalnızca https; istek gövdesi en fazla 1 MB. 198 backend + 67 frontend testi |
 
 Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle değişiklik girer.
 
@@ -27,9 +28,20 @@ Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle de�
 - Karar: Vercel (frontend) + Render (backend) + Neon (Postgres), ücretsiz planlar; canlıya yalnızca demo veri (ayrıntı CLAUDE.md).
 - Yapılacaklar: aynı origin (Vercel rewrite `/api/*` → Render), Render arkasında gerçek istemci IP'si, HTTP tabanlı e-posta servisi
   (Resend/Brevo), yeni JWT/şifreleme anahtarları, demo verisi ve API dokümantasyonu kapalı, canlı duman testi.
+- Canlı öncesi incelemeden Aşama 7'ye eklenenler (kullanıcı onayladı, 2026-10-10):
+  - **Güvenlik başlıkları Vercel'de:** CSP, X-Frame-Options vb. şu an nginx'te; Vercel nginx kullanmaz → aynı başlıklar `vercel.json`'a yazılmalı.
+  - **İstemci IP'si:** `ForwardLimit=1` ile Render, Vercel'in IP'sini görür → tüm okul tek hız sınırı kovasına düşer. Vercel'in ilettiği gerçek
+    IP güvenli şekilde (doğrudan Render adresine gelen sahte başlıklar kabul edilmeden) okunmalı.
+  - **Otomatik yedek:** Neon'un geri yükleme süresi kontrol edilmeli; `ENCRYPTION_KEY` ayrı ve güvenli bir yerde yedeklenmeli (kaybolursa TC/notlar okunamaz).
+  - **Harcama uyarısı:** Render/Vercel/Neon ücretsiz planda kalmalı (kart bağlıysa harcama limiti / bildirim kurulmalı, otomatik ölçekleme kapalı).
+  - Canlıda `REGISTRATION_EMAIL_DOMAIN` ayarlanmalı (yalnızca okul e-postası); ilk Admin girişinden sonra `SEED_ADMIN_PASSWORD` Render'dan silinmeli.
+  - Neon bağlantısı `SSL Mode=Require` ile yapılmalı.
 - Aşama 6'dan notlar: Render ücretsiz plan çok zayıf (0,1 CPU); yerel yük testi sonuçları canlıya aktarılamaz. Canlıda yük testi yapılmaz.
 
 ## Bekleyen konular
+- **Hesap silme (KVKK silme hakkı):** Şu an yalnızca doğrulanmamış öz kayıtlar silinir; diğer hesaplar pasifleştirilir, loglar silinemez.
+  Öğrenci kayıtlarının yasal saklama süresi okulun hukuk birimiyle netleşince silme/anonimleştirme kuralı yazılacak.
+- **Webhook imzası:** Sistemde dışarıdan gelen webhook yok. Okulun API'si ileride bildirim (webhook) gönderecekse HMAC imzası + zaman damgası doğrulanmalı.
 - **`security.yml` zorunlu kontrol değil.** İstenirse GitHub ruleset'e (gitleaks, trivy, zap) eklenebilir; kullanıcıya sorulacak.
 - **Dependabot PR'ları:** Yaklaşık 10 tane açık. Kullanıcıyla birlikte incelenecek, kullanıcı onayı olmadan merge edilmeyecek.
   Frontend için gruplama eklendi (MUI, React, form, test paketleri tek PR'da gelir). React Router 8 ve TypeScript 7 gibi büyük sürümler ayrıca değerlendirilmeli.

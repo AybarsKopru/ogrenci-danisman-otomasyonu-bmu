@@ -63,6 +63,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         // Aktarım işleri arka planda değil, testlerde ProcessImportsAsync ile elle çalıştırılır
         builder.UseSetting("Imports:WorkerEnabled", "false");
+        // Doğrulanmamış kayıt temizliği de testlerde elle çalıştırılır
+        builder.UseSetting("Registration:CleanupWorkerEnabled", "false");
         builder.ConfigureTestServices(services => services.AddSingleton<ISchoolRegistryClient>(Registry));
     }
 

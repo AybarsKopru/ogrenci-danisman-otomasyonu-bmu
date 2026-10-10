@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -61,9 +62,13 @@ public static class DependencyInjection
 
         // Davet / şifre sıfırlama bağlantılarını imzalayan anahtarlar veritabanında saklanır:
         // uygulama yeniden başlasa veya yeni sürüm yayınlansa da gönderilmiş bağlantılar geçerli kalır.
+        // Anahtarlar veritabanına şifreli yazılır (veritabanı kopyasıyla sahte bağlantı üretilemesin).
         services.AddDataProtection()
             .SetApplicationName("StudentAdvisory")
             .PersistKeysToDbContext<AppDbContext>();
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IOptions<EncryptionOptions>>((options, encryption) =>
+                options.XmlEncryptor = new AesGcmXmlEncryptor(encryption.Value.GetKeyBytes()));
 
         // --- Kimlik (ASP.NET Core Identity) ---
         services.AddIdentityCore<ApplicationUser>(options =>
@@ -96,6 +101,8 @@ public static class DependencyInjection
         services.AddScoped<SessionValidator>();
         services.AddSingleton<TokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<UnconfirmedRegistrationCleaner>();
+        services.AddHostedService<UnconfirmedRegistrationCleanupWorker>();
 
         // --- E-posta (outbox + arka plan gönderimi) ---
         services.AddScoped<IAccountNotifier, AccountNotifier>();
@@ -151,6 +158,9 @@ public static class DependencyInjection
         services.AddOptions<RegistrationOptions>()
             .BindConfiguration(RegistrationOptions.SectionName)
             .Validate(o => !string.IsNullOrWhiteSpace(o.KvkkConsentVersion), "Registration:KvkkConsentVersion tanımlı olmalı.")
+            .Validate(
+                o => o.UnconfirmedRetentionDays >= 3 && o.CleanupIntervalMinutes > 0,
+                "Registration:UnconfirmedRetentionDays en az 3 olmalı (e-posta doğrulama bağlantısı 3 gün geçerli), CleanupIntervalMinutes pozitif olmalı.")
             .ValidateOnStart();
 
         services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.SectionName);

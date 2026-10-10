@@ -60,6 +60,10 @@ hatalarına karşı taranır.
 | Arama motorlarına "dizine ekleme" denmiyor | ZAP | `robots.txt` ve `X-Robots-Tag: noindex, nofollow` |
 | Başarısız oturum yenilemede yanıt gövdesi okunmuyor, tarayıcı isteği açık tutuyordu | Uçtan uca testler | Gövde okunup bırakılıyor (birim testiyle korunuyor) |
 | Kapalı form alanının açıklama metni (ör. "Önce fakülte seçin.") düşük kontrastlı | axe | Tema: kapalı alan açıklaması da WCAG AA kontrastında |
+| E-posta bağlantılarını imzalayan Data Protection anahtarları veritabanında şifresiz ("unencrypted form"): veritabanı kopyasıyla Admin dahil her hesap için sahte şifre sıfırlama bağlantısı üretilebilirdi | Canlı öncesi inceleme (2026-10-10) | Anahtarlar `ENCRYPTION_KEY`'den HKDF ile türetilen anahtarla AES-256-GCM şifreli yazılıyor (`DataProtectionKeyEncryption`); test: `DataProtectionKeyTests` |
+| Başkasının TC'si / öğrenci numarasıyla açılıp e-postası hiç doğrulanmayan kayıt, gerçek öğrencinin kaydını süresiz engelliyordu | Canlı öncesi inceleme | E-postası 7 gün içinde doğrulanmayan, onaylanmamış öz kayıtlar saatlik arka plan işiyle silinir (log'a düşer); test: `UnconfirmedRegistrationCleanupTests` |
+| `App:PublicBaseUrl` canlıda `http://` kabul ediyordu (token'lı bağlantılar şifresiz gidebilirdi) | Canlı öncesi inceleme | Yalnızca `https`; `http` sadece `localhost`/`127.0.0.1` için |
+| API 30 MB'a kadar istek gövdesi kabul ediyordu (dosya yükleme yokken) | Canlı öncesi inceleme | Kestrel ve nginx'te 1 MB sınırı (aşılınca `413`) |
 
 ## 5. Bilinçli olarak kabul edilen riskler
 | Konu | Neden kabul edildi | Önlem |

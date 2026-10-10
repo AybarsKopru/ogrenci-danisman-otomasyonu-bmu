@@ -17,7 +17,13 @@ using StudentAdvisory.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 // Yanıtlarda "Server: Kestrel" başlığı gönderilmez (saldırgana sunucu yazılımı bilgisi verilmez)
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+// İstek gövdesi en fazla 1 MB: sistemde dosya yükleme yok, en büyük istek (5000 karakterlik not) birkaç on KB'tır.
+// Varsayılan 30 MB sınırı, büyük gövdelerle sunucuyu yormaya açık kalırdı.
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 1024 * 1024;
+});
 
 // --- Loglama: geliştirmede okunabilir, diğer ortamlarda log toplama sistemleri için JSON ---
 builder.Services.AddSerilog((services, logger) =>

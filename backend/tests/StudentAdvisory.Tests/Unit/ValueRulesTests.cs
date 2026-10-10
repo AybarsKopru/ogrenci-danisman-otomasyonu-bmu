@@ -115,4 +115,18 @@ public class ValueRulesTests
         Assert.DoesNotContain("<a href='http://kotu.site'>", content.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;", content.HtmlBody, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("https://danisman.okul.edu.tr", true)]
+    [InlineData("http://localhost:8080", true)]
+    [InlineData("http://127.0.0.1:8180", true)]
+    [InlineData("http://danisman.okul.edu.tr", false)]
+    [InlineData("https://danisman.okul.edu.tr?x=1", false)]
+    [InlineData("ftp://danisman.okul.edu.tr", false)]
+    [InlineData("danisman.okul.edu.tr", false)]
+    public void PublicBaseUrl_MustBeHttpsExceptOnThisComputer(string url, bool valid)
+    {
+        // E-postadaki bağlantılar tek kullanımlık token taşır; şifresiz http üzerinden gitmemeli
+        Assert.Equal(valid, AppOptions.IsValidBaseUrl(url));
+    }
 }

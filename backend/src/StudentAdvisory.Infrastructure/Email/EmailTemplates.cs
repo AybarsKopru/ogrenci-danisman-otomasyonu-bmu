@@ -10,13 +10,14 @@ public sealed record EmailContent(string Subject, string HtmlBody, string TextBo
 /// </summary>
 public static class EmailTemplates
 {
-    public static EmailContent EmailConfirmation(string appName, string fullName, string link) => Build(
+    public static EmailContent EmailConfirmation(string appName, string fullName, string link, int retentionDays) => Build(
         appName,
         "E-posta adresinizi doğrulayın",
         fullName,
         [
             "Öğrenci kaydınız alındı. Kaydınızın Öğrenci İşleri onayına sunulabilmesi için e-posta adresinizi doğrulayın.",
             "Bağlantı 3 gün geçerlidir.",
+            $"Kayıt tarihinden itibaren {retentionDays} gün içinde e-postası doğrulanmayan kayıtlar silinir; bu durumda yeniden kayıt olmanız gerekir.",
         ],
         ("E-postamı doğrula", link));
 
