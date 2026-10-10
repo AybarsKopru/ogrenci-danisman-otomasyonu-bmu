@@ -36,6 +36,23 @@ Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle de�
   - **Harcama uyarısı:** Render/Vercel/Neon ücretsiz planda kalmalı (kart bağlıysa harcama limiti / bildirim kurulmalı, otomatik ölçekleme kapalı).
   - Canlıda `REGISTRATION_EMAIL_DOMAIN` ayarlanmalı (yalnızca okul e-postası); ilk Admin girişinden sonra `SEED_ADMIN_PASSWORD` Render'dan silinmeli.
   - Neon bağlantısı `SSL Mode=Require` ile yapılmalı.
+- **Aşama 7 planı kullanıcıya anlatıldı (2026-10-10), kullanıcı "başka bir sohbette yapalım" dedi.** Yeni oturumda planı kısaca hatırlat,
+  demo hesap sorusunu sor ve komut gelince başla.
+  - **Sıfır maliyet şartı:** Kullanıcı hiçbir ücret ödemek istemiyor. Hiçbir servise kredi kartı girilmeyecek; kart isteyen ekranda durulup
+    kullanıcıya sorulacak. Ücretsiz sınır aşılırsa servisler ücret almaz, durur. Kendi alan adı alınmayacak (`*.vercel.app`).
+  - **E-posta:** Render ücretsiz planı SMTP portlarını (25/465/587) Eylül 2025'ten beri engelliyor → Brevo HTTP API ile gönderen bir
+    `IEmailSender` yazılacak (yerelde Mailpit/SMTP kalır, outbox aynı). Resend seçilmedi (alan adı yoksa yalnızca kayıtlı adrese gönderiyor).
+    Gönderen: kullanıcının açacağı ayrı bir Gmail hesabı (Brevo'da doğrulanmış gönderen); alan adı olmadığı için spam riski kullanıcıya söylendi.
+  - **IP / doğrudan erişim:** Vercel→Render isteklerine gizli bir başlık eklenecek (Vercel Routing Middleware). API yalnızca bu başlık doğruysa
+    iletilen istemci IP'sine güvenecek; başlıksız (doğrudan `onrender.com`) istekler reddedilecek.
+  - **Bölge:** Neon ve Render Frankfurt. Render 512 MB, 15 dk boşta uyur (ilk açılış ~1 dk). Neon ücretsiz: 0,5 GB, ayda 100 CU-saat,
+    **geri yükleme yalnızca son 6 saat** → haftalık yerel yedek komutu önerildi.
+  - Gizli anahtarlar repo dışındaki yerel bir dosyaya üretilecek, kullanıcı Render'a yapıştıracak (sohbete/GitHub'a yazılmaz).
+  - Vercel Hobby ticari olmayan kullanım içindir: demo için uygun, okul gerçek kullanıma geçerse barındırma yeniden değerlendirilmeli.
+  - GitHub reposu gizli (private): Actions ayda 2000 dk ücretsiz; kartsız hesapta aşılınca CI durur, ücret çıkmaz.
+  - **Açık karar:** Canlıda demo hesaplar (güçlü ortak şifreyle) olsun mu? Öneri: evet. Kullanıcıya sorulacak.
+  - Sıra: kod (vercel.json + güvenlik başlıkları, proxy gizli başlığı/IP, Brevo gönderici, `docs/CANLI.md`) → kullanıcı hesapları açar →
+    ayarlar → canlı duman testi + hafif ZAP taraması (yük testi yok) → `SEED_ADMIN_PASSWORD` silinir, `ENCRYPTION_KEY` yedeklenir.
 - Aşama 6'dan notlar: Render ücretsiz plan çok zayıf (0,1 CPU); yerel yük testi sonuçları canlıya aktarılamaz. Canlıda yük testi yapılmaz.
 
 ## Bekleyen konular
