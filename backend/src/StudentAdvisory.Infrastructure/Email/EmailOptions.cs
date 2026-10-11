@@ -22,6 +22,17 @@ public sealed class AppOptions
         && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 }
 
+public enum EmailProvider
+{
+    /// <summary>SMTP sunucusu (yerelde Mailpit, okulun kendi e-posta sunucusu).</summary>
+    Smtp,
+
+    /// <summary>
+    /// Brevo'nun HTTP API'si. Canlıda kullanılır: Render'ın ücretsiz planı SMTP portlarını (25/465/587) engeller.
+    /// </summary>
+    Brevo,
+}
+
 public enum SmtpSecurity
 {
     /// <summary>Şifrelemesiz (yalnızca yerel geliştirmede, ör. Mailpit).</summary>
@@ -43,6 +54,16 @@ public sealed class SmtpOptions
     public string? Password { get; set; }
 }
 
+public sealed class BrevoOptions
+{
+    /// <summary>Brevo API anahtarı (gizli bilgi: yalnızca ortam değişkeninde tutulur).</summary>
+    public string? ApiKey { get; set; }
+
+    public Uri BaseUrl { get; set; } = new("https://api.brevo.com/v3/");
+
+    public int TimeoutSeconds { get; set; } = 30;
+}
+
 public sealed class OutboxOptions
 {
     /// <summary>Kapalıysa e-postalar kuyrukta bekler, gönderilmez (testlerde kullanılır).</summary>
@@ -58,6 +79,8 @@ public sealed class EmailOptions
 
     public string FromAddress { get; set; } = "no-reply@localhost";
     public string FromName { get; set; } = "Öğrenci Danışman Sistemi";
+    public EmailProvider Provider { get; set; } = EmailProvider.Smtp;
     public SmtpOptions Smtp { get; set; } = new();
+    public BrevoOptions Brevo { get; set; } = new();
     public OutboxOptions Outbox { get; set; } = new();
 }

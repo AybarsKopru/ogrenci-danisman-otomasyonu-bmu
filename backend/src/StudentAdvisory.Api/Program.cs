@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Formatting.Compact;
 using StudentAdvisory.Api.Filters;
@@ -84,7 +85,13 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 });
 builder.Services.AddExceptionHandler<KnownExceptionHandler>();
 
-// Reverse proxy (nginx / Render) arkasında gerçek istemci IP'si ve https bilgisi
+// Reverse proxy (nginx / Render) arkasında gerçek istemci IP'si ve https bilgisi.
+// Canlıda ayrıca Vercel'in gizli anahtarı zorunludur (EdgeProxyMiddleware); kısa anahtarla uygulama başlamaz.
+builder.Services.AddOptions<ReverseProxyOptions>()
+    .BindConfiguration(ReverseProxyOptions.SectionName)
+    .Validate(o => !o.EdgeProxyEnabled || o.SharedSecret!.Length >= 32, "ReverseProxy:SharedSecret en az 32 karakter olmalı (üretmek için: openssl rand -base64 48).")
+    .Validate(o => !o.EdgeProxyEnabled || o.Enabled, "ReverseProxy:SharedSecret kullanılırken ReverseProxy:Enabled=true olmalı (https bilgisi Render'ın başlığından okunur).")
+    .ValidateOnStart();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -114,7 +121,8 @@ var app = builder.Build();
 await app.Services.InitializeDatabaseAsync();
 
 // --- İstek hattı (sıra önemli) ---
-if (app.Configuration.GetValue<bool>("ReverseProxy:Enabled"))
+var reverseProxy = app.Services.GetRequiredService<IOptions<ReverseProxyOptions>>().Value;
+if (reverseProxy.Enabled)
 {
     app.UseForwardedHeaders();
 }
@@ -133,6 +141,12 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
+if (reverseProxy.EdgeProxyEnabled)
+{
+    // Vercel'i atlayan istekleri reddet, istemci IP'sini Vercel'in başlığından al (hız sınırı ve loglar bunu kullanır)
+    app.UseMiddleware<EdgeProxyMiddleware>();
+}
+
 app.UseCors("frontend");
 app.UseAuthentication();
 app.UseRateLimiter();

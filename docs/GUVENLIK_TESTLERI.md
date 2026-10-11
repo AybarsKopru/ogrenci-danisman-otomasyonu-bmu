@@ -64,6 +64,10 @@ hatalarına karşı taranır.
 | Başkasının TC'si / öğrenci numarasıyla açılıp e-postası hiç doğrulanmayan kayıt, gerçek öğrencinin kaydını süresiz engelliyordu | Canlı öncesi inceleme | E-postası 7 gün içinde doğrulanmayan, onaylanmamış öz kayıtlar saatlik arka plan işiyle silinir (log'a düşer); test: `UnconfirmedRegistrationCleanupTests` |
 | `App:PublicBaseUrl` canlıda `http://` kabul ediyordu (token'lı bağlantılar şifresiz gidebilirdi) | Canlı öncesi inceleme | Yalnızca `https`; `http` sadece `localhost`/`127.0.0.1` için |
 | API 30 MB'a kadar istek gövdesi kabul ediyordu (dosya yükleme yokken) | Canlı öncesi inceleme | Kestrel ve nginx'te 1 MB sınırı (aşılınca `413`) |
+| Canlıda Render adresi (`*.onrender.com`) internete açık: Vercel atlanarak sahte IP başlığıyla hız sınırı ve loglar aldatılabilirdi; Vercel arkasında da tüm kullanıcılar tek IP (Vercel) görünürdü | Aşama 7 hazırlığı (2026-10-11) | Vercel ara kodu gizli anahtar + doğrulanmış kullanıcı IP'si ekler; API anahtarsız isteği `403` ile reddeder (`EdgeProxyMiddleware`); test: `EdgeProxyTests`, `middleware.test.ts` |
+| IPv6'da bir bağlantının elindeki /64 bloğuyla (milyarlarca adres) giriş hız sınırı atlatılabilirdi | Aşama 7 hazırlığı | Hız sınırı IPv6 adreslerini /64 bloğuyla sayar; test: `EdgeProxyTests` |
+| E-posta sağlayıcısının zaman aşımı (`TaskCanceledException`) arka plan işinde "kapanma" sanılıp yakalanmıyor, .NET bütün API'yi durdurabiliyordu | Aşama 7 hazırlığı | Arka plan işleri yalnızca uygulama kapanırken iptal kabul eder; test: `EmailOutboxTests`, `BrevoEmailSenderTests` |
+| Demo hesaplarının var olmayan adreslerine (`*@demo.local`) giden e-postalar geri dönüp e-posta sağlayıcısı hesabını askıya aldırabilirdi | Aşama 7 hazırlığı | Brevo ile ayrılmış alan adlarına gönderim yapılmaz; test: `BrevoEmailSenderTests` |
 
 ## 5. Bilinçli olarak kabul edilen riskler
 | Konu | Neden kabul edildi | Önlem |

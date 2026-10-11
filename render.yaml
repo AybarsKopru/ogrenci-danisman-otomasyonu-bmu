@@ -1,0 +1,75 @@
+# Render Blueprint: canlıdaki API servisinin ayarları (Render → New → Blueprint ile bu dosyadan kurulur).
+# Adım adım kurulum ve her ayarın açıklaması: docs/CANLI.md
+# Gizli değerler (sync: false) bu dosyada DEĞİL, kurulum sırasında Render panelinde girilir.
+services:
+  - type: web
+    name: ogrenci-danisman-api
+    runtime: docker
+    # Ücretsiz plan: 512 MB, 15 dk istek gelmezse uyur (ilk istek ~1 dk sürer). Kredi kartı istemez.
+    plan: free
+    # Neon veritabanıyla aynı bölge (Frankfurt): her sorgu kıta değiştirmesin
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # Veritabanına dokunmayan sağlık kontrolü: Render bunu sürekli çağırır; /api/health (veritabanı kontrolü)
+    # kullanılsaydı Neon hiç uyuyamaz ve aylık ücretsiz süre erken biterdi
+    healthCheckPath: /api/health/live
+    # Yalnızca GitHub'daki kontroller (CI + güvenlik taraması) yeşilse yayınlanır
+    autoDeployTrigger: checksPass
+    # Yalnızca API kodu değişince yeniden derlenir (ücretsiz derleme süresi boşa harcanmaz)
+    buildFilter:
+      paths:
+        - backend/**
+      ignoredPaths:
+        - backend/tests/**
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Uygulamanın dinlediği port (Render istekleri buraya yönlendirir)
+      - key: PORT
+        value: "8080"
+      # Neon bağlantısı (sertifika tam doğrulanır): docs/CANLI.md → "Neon"
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: Jwt__SigningKey
+        sync: false
+      # KAYBOLURSA TC kimlik no ve danışman notları bir daha okunamaz: ayrıca güvenli bir yerde yedekleyin
+      - key: Encryption__Key
+        sync: false
+      # API'ye yalnızca Vercel üzerinden ulaşılır; Vercel'deki API_PROXY_SECRET ile aynı değer
+      - key: ReverseProxy__Enabled
+        value: "true"
+      - key: ReverseProxy__SharedSecret
+        sync: false
+      # Kullanıcıların açtığı adres (https://<proje>.vercel.app); e-postalardaki bağlantılar buna göre oluşur
+      - key: App__PublicBaseUrl
+        sync: false
+      - key: Api__EnableDocs
+        value: "false"
+      # Render'ın ücretsiz planı SMTP portlarını engeller: e-postalar Brevo'nun HTTP API'siyle gider
+      - key: Email__Provider
+        value: Brevo
+      - key: Email__Brevo__ApiKey
+        sync: false
+      # Brevo'da doğrulanmış gönderen adresi
+      - key: Email__FromAddress
+        sync: false
+      - key: Email__FromName
+        value: Öğrenci Danışman Sistemi
+      # Doluysa öğrenciler yalnızca bu alan adındaki e-postayla kayıt olabilir (ör. ogr.okul.edu.tr)
+      - key: Registration__AllowedEmailDomains__0
+        sync: false
+      # Okulun API anahtarı gelene kadar deneme verisi
+      - key: SchoolRegistry__Provider
+        value: Mock
+      # İlk Admin hesabı; ilk girişten sonra Seed__AdminPassword silinir
+      - key: Seed__AdminEmail
+        sync: false
+      - key: Seed__AdminPassword
+        sync: false
+      # Canlı demo: sahte fakülte/danışman/öğrenci hesapları (kullanıcı kararı, 2026-10-11).
+      # Okul gerçek kullanıma geçmeden önce kapatılır ve veritabanı temiz kurulur.
+      - key: Seed__DemoData
+        value: "true"
+      - key: Seed__DemoPassword
+        sync: false

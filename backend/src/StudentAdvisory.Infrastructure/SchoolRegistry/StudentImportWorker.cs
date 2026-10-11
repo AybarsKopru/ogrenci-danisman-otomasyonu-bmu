@@ -36,7 +36,7 @@ public sealed partial class StudentImportWorker(
                 }
                 while (processed && !stoppingToken.IsCancellationRequested);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 LogFailed(logger, ex);
             }

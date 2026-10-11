@@ -32,7 +32,10 @@ services:
       # API yalnızca nginx üzerinden erişilebilir; gerçek istemci IP'si nginx'in gönderdiği başlıktan okunur
       ReverseProxy__Enabled: "true"
       Api__EnableDocs: ${API_DOCS_ENABLED:-false}
-      # E-posta: varsayılan olarak yerel Mailpit (gönderilen e-postalar http://localhost:8025 adresinde görünür)
+      # E-posta: varsayılan olarak yerel Mailpit (gönderilen e-postalar http://localhost:8025 adresinde görünür).
+      # EMAIL_PROVIDER=Brevo ile canlıdaki gibi Brevo'nun HTTP API'si denenebilir (BREVO_API_KEY gerekir)
+      Email__Provider: ${EMAIL_PROVIDER:-Smtp}
+      Email__Brevo__ApiKey: ${BREVO_API_KEY:-}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@okul.local}
       Email__FromName: ${EMAIL_FROM_NAME:-Öğrenci Danışman Sistemi}
       Email__Smtp__Host: ${SMTP_HOST:-mailpit}
