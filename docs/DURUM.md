@@ -1,7 +1,7 @@
 # Güncel Durum ve Oturum Devri
 
 > Her çalışma oturumunun sonunda güncellenir. Yeni oturumda "nerede kalmıştık?" sorusunun cevabı buradadır.
-> Son güncelleme: 2026-10-10 (Aşama 6 + canlı öncesi güvenlik incelemesi bitti)
+> Son güncelleme: 2026-10-11 (Aşama 7'nin kod kısmı bitti; sırada hesapların açılması ve canlı kurulum var)
 
 ## Projenin amacı
 Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgilerini güncel olarak takip ettiği bir web platformu.
@@ -21,47 +21,50 @@ Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgile
 | 5 Frontend | #19 | Tüm roller için ekranlar (README "Ekranlar" tablosu); oturum yönetimi (token bellekte, sekmeler arası yenileme kilidi); sözleşmeden üretilen API tipleri + sözleşme testi; 63 frontend + 188 backend testi |
 | 6 Sertleştirme + testler | #23 | Yeni görünüm; hareketsizlikte otomatik çıkış; 38 Playwright uçtan uca testi (kayıt→doğrulama→onay, 403 sınırları, aktarma, güvenlik başlıkları, XSS, axe, mobil) CI'da; gitleaks/Trivy/ZAP taramaları (`security.yml`); k6 yük testi. Sonuçlar: docs/GUVENLIK_TESTLERI.md |
 | Canlı öncesi inceleme | `feature/pre-deploy-hardening` | Baştan sona güvenlik incelemesi + 45 canlı saldırı denemesi. Düzeltilenler: Data Protection anahtarları veritabanında şifreli; 7 günde doğrulanmayan öz kayıtlar siliniyor (TC işgaline karşı); `App:PublicBaseUrl` yalnızca https; istek gövdesi en fazla 1 MB. 198 backend + 67 frontend testi |
+| Bağımlılıklar | #29 | GitHub Actions (checkout 7, setup-node/dotnet 6, upload-artifact 6), backend test paketleri, jsdom 30 |
+| 7 Deploy — kod | `feature/deploy` | Vercel ayarları + ara kod, API doğrudan erişim koruması, Brevo gönderici, `render.yaml`, yedek/anahtar betikleri, docs/CANLI.md |
 
-Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 3 yeşil kontrolle değişiklik girer.
+Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 6 yeşil kontrolle (backend, frontend, docker, gitleaks, trivy, zap) değişiklik girer.
 
-## Sıradaki iş: Aşama 7 — Deploy (kullanıcı komutu bekleniyor)
-- Karar: Vercel (frontend) + Render (backend) + Neon (Postgres), ücretsiz planlar; canlıya yalnızca demo veri (ayrıntı CLAUDE.md).
-- Yapılacaklar: aynı origin (Vercel rewrite `/api/*` → Render), Render arkasında gerçek istemci IP'si, HTTP tabanlı e-posta servisi
-  (Resend/Brevo), yeni JWT/şifreleme anahtarları, demo verisi ve API dokümantasyonu kapalı, canlı duman testi.
-- Canlı öncesi incelemeden Aşama 7'ye eklenenler (kullanıcı onayladı, 2026-10-10):
-  - **Güvenlik başlıkları Vercel'de:** CSP, X-Frame-Options vb. şu an nginx'te; Vercel nginx kullanmaz → aynı başlıklar `vercel.json`'a yazılmalı.
-  - **İstemci IP'si:** `ForwardLimit=1` ile Render, Vercel'in IP'sini görür → tüm okul tek hız sınırı kovasına düşer. Vercel'in ilettiği gerçek
-    IP güvenli şekilde (doğrudan Render adresine gelen sahte başlıklar kabul edilmeden) okunmalı.
-  - **Otomatik yedek:** Neon'un geri yükleme süresi kontrol edilmeli; `ENCRYPTION_KEY` ayrı ve güvenli bir yerde yedeklenmeli (kaybolursa TC/notlar okunamaz).
-  - **Harcama uyarısı:** Render/Vercel/Neon ücretsiz planda kalmalı (kart bağlıysa harcama limiti / bildirim kurulmalı, otomatik ölçekleme kapalı).
-  - Canlıda `REGISTRATION_EMAIL_DOMAIN` ayarlanmalı (yalnızca okul e-postası); ilk Admin girişinden sonra `SEED_ADMIN_PASSWORD` Render'dan silinmeli.
-  - Neon bağlantısı `SSL Mode=Require` ile yapılmalı.
-- **Aşama 7 planı kullanıcıya anlatıldı (2026-10-10), kullanıcı "başka bir sohbette yapalım" dedi.** Yeni oturumda planı kısaca hatırlat,
-  demo hesap sorusunu sor ve komut gelince başla.
-  - **Sıfır maliyet şartı:** Kullanıcı hiçbir ücret ödemek istemiyor. Hiçbir servise kredi kartı girilmeyecek; kart isteyen ekranda durulup
-    kullanıcıya sorulacak. Ücretsiz sınır aşılırsa servisler ücret almaz, durur. Kendi alan adı alınmayacak (`*.vercel.app`).
-  - **E-posta:** Render ücretsiz planı SMTP portlarını (25/465/587) Eylül 2025'ten beri engelliyor → Brevo HTTP API ile gönderen bir
-    `IEmailSender` yazılacak (yerelde Mailpit/SMTP kalır, outbox aynı). Resend seçilmedi (alan adı yoksa yalnızca kayıtlı adrese gönderiyor).
-    Gönderen: kullanıcının açacağı ayrı bir Gmail hesabı (Brevo'da doğrulanmış gönderen); alan adı olmadığı için spam riski kullanıcıya söylendi.
-  - **IP / doğrudan erişim:** Vercel→Render isteklerine gizli bir başlık eklenecek (Vercel Routing Middleware). API yalnızca bu başlık doğruysa
-    iletilen istemci IP'sine güvenecek; başlıksız (doğrudan `onrender.com`) istekler reddedilecek.
-  - **Bölge:** Neon ve Render Frankfurt. Render 512 MB, 15 dk boşta uyur (ilk açılış ~1 dk). Neon ücretsiz: 0,5 GB, ayda 100 CU-saat,
-    **geri yükleme yalnızca son 6 saat** → haftalık yerel yedek komutu önerildi.
-  - Gizli anahtarlar repo dışındaki yerel bir dosyaya üretilecek, kullanıcı Render'a yapıştıracak (sohbete/GitHub'a yazılmaz).
-  - Vercel Hobby ticari olmayan kullanım içindir: demo için uygun, okul gerçek kullanıma geçerse barındırma yeniden değerlendirilmeli.
-  - GitHub reposu gizli (private): Actions ayda 2000 dk ücretsiz; kartsız hesapta aşılınca CI durur, ücret çıkmaz.
-  - **Açık karar:** Canlıda demo hesaplar (güçlü ortak şifreyle) olsun mu? Öneri: evet. Kullanıcıya sorulacak.
-  - Sıra: kod (vercel.json + güvenlik başlıkları, proxy gizli başlığı/IP, Brevo gönderici, `docs/CANLI.md`) → kullanıcı hesapları açar →
-    ayarlar → canlı duman testi + hafif ZAP taraması (yük testi yok) → `SEED_ADMIN_PASSWORD` silinir, `ENCRYPTION_KEY` yedeklenir.
-- Aşama 6'dan notlar: Render ücretsiz plan çok zayıf (0,1 CPU); yerel yük testi sonuçları canlıya aktarılamaz. Canlıda yük testi yapılmaz.
+## Sıradaki iş: Aşama 7 — hesapların açılması ve canlı kurulum
+Kod tarafı bitti (`feature/deploy`). Kalan adımlar kullanıcıyla birlikte, **docs/CANLI.md §2**'deki sırayla yapılır:
+1. `scripts/canli-anahtarlar.ps1` → gizli değerler `Belgeler\ogrenci-danisman-canli-anahtarlar.txt`'ye (repo dışı, ekrana yazılmaz).
+   Kullanıcı `Encryption__Key`'i ayrıca güvenli bir yere yedekler.
+2. Vercel proje adı ve Render servis adı seçilir (adresler birbirine yazılacak).
+3. Kullanıcı hesap açar (hepsi GitHub ile, **kartsız**; kart isteyen ekranda durulur): Neon (Postgres 17, Frankfurt, havuzsuz adres) →
+   Brevo (ayrı Gmail gönderici + API anahtarı) → Render (Blueprint, `render.yaml`) → Vercel (Root Directory `frontend`, değişkenler yalnızca Production).
+4. Brevo'ya Render'ın çıkış IP'leri eklenir (Render → Connect → Outbound); Brevo yeni IP'leri varsayılan olarak engelliyor.
+5. İlk Admin girişi → şifre değişir → Render'dan `Seed__AdminPassword` silinir.
+6. Canlı duman testi (CANLI.md §3) + hafif ZAP temel taraması. Yük testi yapılmaz (Render ücretsiz 0,1 CPU).
+7. CLAUDE.md'de Aşama 7 işaretlenir, bu belge güncellenir.
+
+Bu oturumda verilen kararlar (2026-10-11):
+- **Canlıda demo hesaplar açık** (`Seed__DemoData=true`, güçlü ortak şifre `Seed__DemoPassword`; yalnızca denemesine izin verilen kişilere verilir).
+- Güvenlik taramaları (gitleaks, trivy, zap) zorunlu kontrol yapıldı: main'e artık 6 yeşil kontrolle girilir.
+- Dependabot: güvenli 6 güncelleme #29 ile alındı; nginx 1.31 (mainline), Node 25 (LTS değil), @types/node 26 (Node 22 ile uyumsuz) kapatıldı.
+
+Kodda yapılanlar (ayrıntı docs/CANLI.md, MIMARI.md §11-12, §15):
+- `frontend/vercel.json` (nginx ile aynı güvenlik başlıkları; `vercel.test.ts` ikisini karşılaştırır), `frontend/middleware.ts`
+  (`/api/*` → Render; gizli anahtar + Vercel'in doğruladığı kullanıcı IP'si; `regions: fra1`).
+- API `EdgeProxyMiddleware`: `ReverseProxy:SharedSecret` doluysa anahtarsız istek `403 proxy.direct_access_denied`; yalnızca `/api/health/live` açık.
+- Brevo gönderici (`Email:Provider=Brevo`); `*.local`/`*.test`/`example.com` adreslerine gönderim yok (demo hesapları geri dönmesin).
+- Plana eklenenler (kullanıcıya söylendi): IPv6 hız sınırı /64 bloğuyla; Neon `SSL Mode=VerifyFull` + `Channel Binding=Require` (plandaki `Require`
+  yerine); Render sağlık kontrolü veritabanına dokunmaz (Neon uyuyabilsin); Render `checksPass`; Vercel değişkenleri yalnızca Production;
+  arka plan işlerinde zaman aşımı uygulamayı durdurmuyor (hata düzeltmesi); haftalık yedek betiği `scripts/neon-yedek.ps1`.
+- Bilinen sınırlamalar (CANLI.md §2.4): Brevo ücretsizde bağlantı takibi kapatılamıyor, Gmail gönderen adresi değiştirilebilir, spam riski.
+- 222 backend + 78 frontend + 38 uçtan uca test geçiyor.
+- Aşama 6'dan not: Render ücretsiz plan çok zayıf (0,1 CPU); yerel yük testi sonuçları canlıya aktarılamaz.
 
 ## Bekleyen konular
 - **Hesap silme (KVKK silme hakkı):** Şu an yalnızca doğrulanmamış öz kayıtlar silinir; diğer hesaplar pasifleştirilir, loglar silinemez.
   Öğrenci kayıtlarının yasal saklama süresi okulun hukuk birimiyle netleşince silme/anonimleştirme kuralı yazılacak.
 - **Webhook imzası:** Sistemde dışarıdan gelen webhook yok. Okulun API'si ileride bildirim (webhook) gönderecekse HMAC imzası + zaman damgası doğrulanmalı.
-- **`security.yml` zorunlu kontrol değil.** İstenirse GitHub ruleset'e (gitleaks, trivy, zap) eklenebilir; kullanıcıya sorulacak.
-- **Dependabot PR'ları:** Yaklaşık 10 tane açık. Kullanıcıyla birlikte incelenecek, kullanıcı onayı olmadan merge edilmeyecek.
-  Frontend için gruplama eklendi (MUI, React, form, test paketleri tek PR'da gelir). React Router 8 ve TypeScript 7 gibi büyük sürümler ayrıca değerlendirilmeli.
+- **Dependabot PR'ları:** Canlıdan sonra denenecek 3 büyük sürüm açık: TypeScript 7 (#9 frontend, #24 e2e; yeni Go tabanlı derleyici) ve
+  React Router 8 (#21). Kullanıcı onayı olmadan merge edilmez. Dependabot `@types/node` ana sürümü önermez (Node 22 ile aynı kalmalı).
+- **Node sürümü:** Derleme, CI ve Vercel Node 22 kullanıyor (`engines: 22.x`); Node 22'nin desteği 2027-04-30'da bitiyor → o tarihten önce
+  LTS sürüme (24 veya 26) birlikte geçilmeli (Dockerfile, ci.yml, package.json `engines`, `@types/node`).
+- **Arka plan işleri ve Neon:** E-posta/aktarım işleri Render uyanıkken veritabanını birkaç saniyede bir sorgular (Neon uyanık kalır). Normal demo
+  kullanımında sorun değil; Neon aylık süresi yetmezse işlerin "iş gelince uyan" (sinyal) yapısına geçirilmesi değerlendirilebilir.
 - **Okulun gerçek API'si:** Anahtar ve belgeler bekleniyor. Gelince `ISchoolRegistryClient` için HTTP uygulaması yazılacak.
 - **KVKK log saklama süresi:** Okulla karar verilecek. Şu an loglar silinmiyor.
 - **KVKK aydınlatma metni** taslak; okulun hukuk birimi onaylamalı (metin değişince `Registration:KvkkConsentVersion` artırılır).
