@@ -134,16 +134,26 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - Transactional outbox: e-posta, iş işlemiyle **aynı veritabanı işleminde** kuyruğa yazılır. İşlem başarısızsa e-posta da gitmez;
   e-posta sunucusu çökerse işlem yine tamamlanır ve e-posta 1, 2, 4, 8... dk aralıklarla yeniden denenir
 - Arka plan servisi kuyruğu 5 sn'de bir işler; gönderilen e-postanın içeriği (bağlantı/token) silinir
+- Gönderim yolu ayardan seçilir (`Email:Provider`): yerelde SMTP (Mailpit), canlıda **Brevo HTTP API'si** (Render'ın ücretsiz planı SMTP
+  portlarını engeller). Var olamayan alan adlarına (`*.local`, `*.test`, `example.com`...) Brevo ile gönderim yapılmaz (demo hesapları)
+- Sağlayıcının zaman aşımı da bir gönderim hatasıdır. Arka plan işleri bir hatayı yalnızca uygulama kapanırken "iptal" sayar;
+  aksi halde hata servisten taşar ve .NET bütün uygulamayı durdururdu
 - Şablonlar kullanıcıdan gelen tüm değerleri HTML-encode eder (e-postaya zararlı bağlantı enjekte edilemez)
 
 ## 12. Güvenlik başlıkları ve sınırlar
 - API: `Content-Security-Policy: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS (canlıda)
-- Frontend (nginx): sıkı CSP (yalnızca kendi sunucusundan script), `Permissions-Policy`, `Cross-Origin-Opener/Embedder/Resource-Policy`
+- Frontend (nginx; canlıda aynı başlıklar `frontend/vercel.json`'da, `vercel.test.ts` ikisinin aynı olduğunu kontrol eder): sıkı CSP
+  (yalnızca kendi sunucusundan script), `Permissions-Policy`, `Cross-Origin-Opener/Embedder/Resource-Policy`
   (başka sitelerle süreç ve kaynak paylaşımı yok), `X-Robots-Tag: noindex` + `robots.txt` (arama motorlarında listelenmez), sürüm bilgisi gizli
 - Docker imajları root olmayan kullanıcıyla çalışır; web imajı nginx'in kararlı sürüm hattını kullanır ve derlemede işletim sistemi yamalarını alır
-- **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`)
+- **Hız sınırı:** giriş/kayıt/şifre uç noktaları IP başına dakikada 10, genel olarak kullanıcı başına dakikada 300 istek (`429` + `Retry-After`).
+  IPv6 adresleri /64 bloğuyla sayılır (bir bağlantının elindeki milyarlarca adresle sınır atlatılamaz)
 - **İstek boyutu:** gövde en fazla 1 MB (Kestrel + nginx, aşılınca `413`); sistemde dosya yükleme yoktur
 - Reverse proxy arkasında gerçek istemci IP'si `X-Forwarded-For` ile alınır; nginx istemcinin gönderdiği değeri ezer (sahtelenemez)
+- **Canlıda (Vercel → Render):** Vercel'in ara kodu (`frontend/middleware.ts`) her `/api` isteğine gizli bir anahtar ve Vercel'in doğruladığı
+  kullanıcı IP'sini ekler. `ReverseProxy:SharedSecret` doluysa API bu anahtarı sabit sürede karşılaştırır, anahtarsız isteği
+  `403 proxy.direct_access_denied` ile reddeder (Render adresine doğrudan erişim yok) ve IP'yi bu başlıktan alır. Tek istisna Render'ın
+  sağlık kontrolüdür (`/api/health/live`, veritabanına dokunmaz). Ayrıntı: [CANLI.md](CANLI.md)
 - Uygulama açılışta zorunlu ayarları doğrular; eksik/zayıf anahtarla hiç başlamaz
 
 ## 13. Kalite güvencesi
@@ -155,8 +165,8 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - **Güvenlik taraması** (`security.yml`, her PR + haftalık): gitleaks (gizli bilgi), Trivy (imaj açıkları, Dockerfile), OWASP ZAP (çalışan sistem;
   haftalık aktif API taraması). Yeni bir ZAP uyarısı ya düzeltilir ya da gerekçesiyle `security/zap-kurallar.tsv`'ye yazılır.
   Sonuçlar, kabul edilen riskler ve yük testi: [GUVENLIK_TESTLERI.md](GUVENLIK_TESTLERI.md)
-- GitHub'da `main` korumalı: silinemez, force push yapılamaz, değişiklikler yalnızca PR ile ve CI (backend, frontend, docker)
-  yeşilken girer (Settings → Rules → Rulesets → "main-koruması")
+- GitHub'da `main` korumalı: silinemez, force push yapılamaz, değişiklikler yalnızca PR ile ve CI (backend, frontend, docker) ile
+  güvenlik taraması (gitleaks, trivy, zap) yeşilken girer (Settings → Rules → Rulesets → "main-koruması"; taramalar 2026-10-11'de zorunlu oldu)
 - Loglar canlıda JSON (log toplama sistemlerine hazır), her kayıtta `traceId`
 
 ## 14. Frontend
@@ -186,3 +196,12 @@ Api katmanı bunları HTTP yanıtına çevirir.
   Yetki sınırları, oturum yenileme, form hataları ve eşzamanlı düzenleme çakışması testlerle korunur.
   Ayrıca `e2e/` altında gerçek tarayıcı + gerçek sistemle uçtan uca testler (Playwright), erişilebilirlik taraması (axe, WCAG 2.1 AA)
   ve telefon görünümü denenir. Yeni bir ekran eklenince erişilebilirlik testindeki sayfa listesine de eklenmelidir
+
+## 15. Canlı ortam
+- Vercel (frontend + `/api` ara kodu) + Render (API, Docker) + Neon (PostgreSQL 17) + Brevo (e-posta); hepsi Frankfurt'ta, ücretsiz planlarda.
+  Canlıda yalnızca demo veri bulunur (sunucular yurt dışında)
+- Ayarlar kodda: `frontend/vercel.json`, `frontend/middleware.ts`, `render.yaml`. Gizli değerler yalnızca servis panellerinde
+  (`scripts/canli-anahtarlar.ps1` repo dışındaki bir dosyaya üretir)
+- Render yalnızca GitHub kontrolleri yeşilse yayınlar; sağlık kontrolü veritabanına dokunmaz (Neon uyuyabilsin)
+- Veritabanı bağlantısı `SSL Mode=VerifyFull` + `Channel Binding=Require`; haftalık yerel yedek `scripts/neon-yedek.ps1`
+- Kurulum, işletme, sınırlar ve sorun giderme: [CANLI.md](CANLI.md)

@@ -79,7 +79,7 @@ public sealed partial class UnconfirmedRegistrationCleaner(
 
                 deleted++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 LogDeleteFailed(logger, ex, registration.StudentId);
             }
@@ -126,7 +126,7 @@ public sealed partial class UnconfirmedRegistrationCleanupWorker(
                 await using var scope = scopeFactory.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<UnconfirmedRegistrationCleaner>().DeleteExpiredAsync(stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 LogCleanupFailed(logger, ex);
             }

@@ -106,7 +106,19 @@ public static class DependencyInjection
 
         // --- E-posta (outbox + arka plan gönderimi) ---
         services.AddScoped<IAccountNotifier, AccountNotifier>();
-        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        // Gönderim yolu ayardan seçilir (Email:Provider): yerelde SMTP (Mailpit), canlıda Brevo HTTP API'si
+        services.AddScoped<SmtpEmailSender>();
+        services.AddHttpClient<BrevoEmailSender>((sp, client) =>
+        {
+            var brevo = sp.GetRequiredService<IOptions<EmailOptions>>().Value.Brevo;
+            client.BaseAddress = brevo.BaseUrl;
+            client.Timeout = TimeSpan.FromSeconds(brevo.TimeoutSeconds);
+        });
+        services.AddScoped<IEmailSender>(sp => sp.GetRequiredService<IOptions<EmailOptions>>().Value.Provider switch
+        {
+            EmailProvider.Brevo => sp.GetRequiredService<BrevoEmailSender>(),
+            _ => sp.GetRequiredService<SmtpEmailSender>(),
+        });
         services.AddScoped<EmailOutboxDispatcher>();
         services.AddHostedService<EmailOutboxWorker>();
 
@@ -151,7 +163,12 @@ public static class DependencyInjection
 
         services.AddOptions<EmailOptions>()
             .BindConfiguration(EmailOptions.SectionName)
-            .Validate(o => !string.IsNullOrWhiteSpace(o.FromAddress) && !string.IsNullOrWhiteSpace(o.Smtp.Host), "Email:FromAddress ve Email:Smtp:Host tanımlı olmalı.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.FromAddress), "Email:FromAddress tanımlı olmalı.")
+            .Validate(o => Enum.IsDefined(o.Provider), "Email:Provider 'Smtp' veya 'Brevo' olmalı.")
+            .Validate(o => o.Provider != EmailProvider.Smtp || !string.IsNullOrWhiteSpace(o.Smtp.Host), "Email:Smtp:Host tanımlı olmalı.")
+            .Validate(
+                o => o.Provider != EmailProvider.Brevo || (!string.IsNullOrWhiteSpace(o.Brevo.ApiKey) && o.Brevo.BaseUrl is { Scheme: "https" } && o.Brevo.TimeoutSeconds > 0),
+                "Email:Provider=Brevo için Email:Brevo:ApiKey tanımlı, Email:Brevo:BaseUrl https olmalı.")
             .Validate(o => o.Outbox.PollIntervalSeconds > 0 && o.Outbox.BatchSize > 0, "Email:Outbox ayarları pozitif olmalı.")
             .ValidateOnStart();
 

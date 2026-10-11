@@ -44,6 +44,35 @@ public class EmailOutboxTests(ApiFactory factory)
         Assert.Contains("SMTP", failedEmail.LastError, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Dispatcher_TreatsProviderTimeoutAsFailedAttempt()
+    {
+        // HttpClient zaman aşımı TaskCanceledException'dır; uygulama kapanmıyorsa bu bir gönderim hatasıdır.
+        // Hata yakalanmasaydı arka plan servisinden taşar ve .NET bütün uygulamayı durdururdu.
+        var recipient = $"timeout-{Guid.NewGuid():N}@test.local";
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddScoped<IEmailSender>(_ => new TimingOutEmailSender())));
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.OutboxEmails.Add(new OutboxEmail(recipient, "Konu", "<p>x</p>", "x", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+
+            await scope.ServiceProvider.GetRequiredService<EmailOutboxDispatcher>().DispatchDueAsync(CancellationToken.None);
+        }
+
+        var email = await factory.WithDbContextAsync(db => db.OutboxEmails.AsNoTracking().SingleAsync(e => e.To == recipient));
+        Assert.Null(email.SentAt);
+        Assert.Equal(1, email.Attempts);
+    }
+
+    private sealed class TimingOutEmailSender : IEmailSender
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken) =>
+            throw new TaskCanceledException("İstek zaman aşımına uğradı (test).", new TimeoutException());
+    }
+
     private sealed class FakeEmailSender(string failFor) : IEmailSender
     {
         public ConcurrentBag<EmailMessage> Sent { get; } = [];

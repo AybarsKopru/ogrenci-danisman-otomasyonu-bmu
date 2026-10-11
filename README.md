@@ -8,8 +8,9 @@ mimari ve güvenlik kararları için [docs/MIMARI.md](docs/MIMARI.md) dosyaları
 - **Frontend:** React + TypeScript + Vite, MUI (arayüz bileşenleri), React Router, TanStack Query (sunucu verisi), React Hook Form + Zod (formlar)
 - **Backend:** ASP.NET Core (.NET 10), Clean Architecture, EF Core, ASP.NET Core Identity, JWT, FluentValidation, Serilog
 - **Veritabanı:** PostgreSQL 17
-- **E-posta:** SMTP (MailKit) + outbox; yerelde Mailpit
+- **E-posta:** outbox + SMTP (MailKit, yerelde Mailpit) veya Brevo HTTP API'si (canlıda)
 - **Çalıştırma:** Docker Compose
+- **Canlı:** Vercel (frontend) + Render (API, Docker) + Neon (PostgreSQL), ücretsiz planlar: [docs/CANLI.md](docs/CANLI.md)
 
 ## Hızlı Başlangıç (Docker)
 ```bash
@@ -34,6 +35,7 @@ docker compose up --build
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | İlk Admin hesabı (ilk girişte şifre değiştirilir) | En az 10 karakter, büyük/küçük harf ve rakam |
 
 İsteğe bağlı: `APP_PUBLIC_BASE_URL` (e-postalardaki bağlantıların adresi), `SMTP_*` (gerçek e-posta sunucusu; boşsa Mailpit),
+`EMAIL_PROVIDER=Brevo` + `BREVO_API_KEY` (canlıdaki gibi Brevo ile göndermeyi yerelde denemek için),
 `REGISTRATION_EMAIL_DOMAIN` (öğrenci kaydını okul e-postasıyla sınırlar), `SCHOOL_REGISTRY_*` (okul öğrenci bilgi sistemi bağlantısı;
 şimdilik `Mock` = deneme verisi). Hepsi `.env.example` içinde açıklamalı.
 
@@ -44,9 +46,10 @@ hazırlanır → satırlar incelenir → `POST /api/v1/imports/{id}/commit` → 
 
 > ⚠️ `ENCRYPTION_KEY` kaybolursa şifreli alanlar bir daha okunamaz. Canlı ortamın anahtarını güvenli bir yerde yedekleyin.
 
-### Demo verisi (yalnızca yerel deneme)
-`.env` içinde `SEED_DEMO_DATA=true` ve `SEED_DEMO_PASSWORD=...` verilirse ilk açılışta 2 fakülte, 3 bölüm ve aşağıdaki hesaplar oluşur.
-Tüm demo hesaplarının şifresi `SEED_DEMO_PASSWORD`'dür:
+### Demo verisi (yerel deneme ve canlı demo)
+`.env` içinde `SEED_DEMO_DATA=true` ve `SEED_DEMO_PASSWORD=...` verilirse ilk açılışta 2 fakülte, 3 bölüm ve aşağıdaki hesaplar oluşur
+(yalnızca veritabanında hiç fakülte yokken). Tüm demo hesaplarının şifresi `SEED_DEMO_PASSWORD`'dür. Canlı demo sisteminde de açıktır;
+ortak şifre yalnızca denemesine izin verilen kişilere verilir. Veriler sahtedir, `*@demo.local` adreslerine e-posta gönderilmez:
 
 | E-posta | Rol | Not |
 |---|---|---|
@@ -162,6 +165,11 @@ docker compose -p ogrenci-e2e --env-file e2e/e2e.env down -v          # test sis
 CI'da gitleaks (gizli bilgi), Trivy (imaj açıkları) ve OWASP ZAP (çalışan sistem) taramaları çalışır; yük testi k6 ile elle yapılır.
 Nasıl çalıştırılacakları, son sonuçlar ve bilinçli olarak kabul edilen riskler: [docs/GUVENLIK_TESTLERI.md](docs/GUVENLIK_TESTLERI.md).
 
+## Canlı Ortam
+Canlı demo sistemi: Vercel (sayfalar + `/api` yönlendirmesi) → Render (API) → Neon (PostgreSQL), e-postalar Brevo ile; hepsi Frankfurt'ta.
+Ayarlar kodda durur (`frontend/vercel.json`, `frontend/middleware.ts`, `render.yaml`), gizli değerler yalnızca servis panellerindedir.
+Kurulum adımları, ücretsiz plan sınırları, yedekleme (`scripts/neon-yedek.ps1`) ve sorun giderme: [docs/CANLI.md](docs/CANLI.md).
+
 ## Proje Yapısı
 ```
 backend/
@@ -177,8 +185,12 @@ frontend/
   src/components   Ortak bileşenler (form alanları, hata kutuları, durum etiketleri...)
   src/features     Ekranlar (auth, registration, students, notes, me, advisors, imports, users, organization, admin)
   src/lib          Doğrulama kuralları (backend ile aynı), biçimlendirme, Türkçe etiketler
+  vercel.json      Canlı (Vercel) ayarları: güvenlik başlıkları, yönlendirmeler, önbellek
+  middleware.ts    Canlıda /api isteklerini Render'a ileten ara kod (gizli anahtar + kullanıcı IP'si)
 e2e/        Uçtan uca testler (Playwright + axe) ve test sisteminin ayarları (e2e.env)
 load/       Yük testi (k6)
 security/   OWASP ZAP tarama kuralları (kabul edilen riskler gerekçeleriyle)
-docs/       Mimari ve güvenlik kararları, güvenlik testleri ve sonuçları, oturum devri
+scripts/    Canlı ortam araçları: gizli değer üretme, veritabanı yedeği (PowerShell)
+render.yaml Canlı API'nin Render ayarları (Blueprint)
+docs/       Mimari ve güvenlik kararları, canlı ortam rehberi, güvenlik testleri ve sonuçları, oturum devri
 ```

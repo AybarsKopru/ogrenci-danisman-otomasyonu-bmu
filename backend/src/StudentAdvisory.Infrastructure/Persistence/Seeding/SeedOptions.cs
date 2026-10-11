@@ -11,7 +11,10 @@ public sealed class SeedOptions
 
     public string AdminFullName { get; set; } = "Sistem Yöneticisi";
 
-    /// <summary>Yalnızca yerel deneme için örnek bölüm/danışman/öğrenci yükler. Canlıda asla açılmamalı.</summary>
+    /// <summary>
+    /// Örnek bölüm/danışman/öğrenci yükler (yerel deneme ve canlı demo sistemi). Yalnızca sahte veridir;
+    /// okul gerçek kullanıma geçince kapatılır. Veritabanında fakülte varsa hiçbir şey yapmaz.
+    /// </summary>
     public bool DemoData { get; set; }
 
     /// <summary>Demo hesaplarının ortak şifresi.</summary>

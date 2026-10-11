@@ -176,7 +176,7 @@ public sealed partial class StudentImportProcessor(
             LogRowFailed(logger, ex, row.ImportId, row.RowNumber);
             row.MarkFailed("Satır veritabanına kaydedilemedi (aynı anda yapılan başka bir işlemle çakışma veya veri hatası). Ayrıntılar sistem loglarında; aktarımı yeniden çalıştırabilirsiniz.");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             LogRowFailed(logger, ex, row.ImportId, row.RowNumber);
             row.MarkFailed("Satır uygulanırken beklenmeyen bir hata oluştu.");

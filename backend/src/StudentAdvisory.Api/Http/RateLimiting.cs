@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
@@ -87,7 +89,25 @@ public static class RateLimitingSetup
     private static RateLimitingOptions Settings(HttpContext httpContext) =>
         httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 
-    // Reverse proxy arkasında gerçek istemci IP'si ForwardedHeaders ara katmanıyla buraya yazılır
-    private static string ClientIp(HttpContext httpContext) =>
-        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    // Reverse proxy arkasında gerçek istemci IP'si ForwardedHeaders / EdgeProxy ara katmanıyla buraya yazılır
+    private static string ClientIp(HttpContext httpContext) => ClientKey(httpContext.Connection.RemoteIpAddress);
+
+    /// <summary>
+    /// Hız sınırının hangi kovaya sayılacağı. IPv6'da bir ev/telefon bağlantısına genelde bütün bir /64 blok verilir;
+    /// her adres ayrı sayılsaydı saldırgan adres değiştirerek sınırı atlatabilirdi. Bu yüzden IPv6 adresleri /64 bloğuyla sayılır.
+    /// </summary>
+    public static string ClientKey(IPAddress? address) => address switch
+    {
+        null => "unknown",
+        { IsIPv4MappedToIPv6: true } => address.MapToIPv4().ToString(),
+        { AddressFamily: AddressFamily.InterNetworkV6 } => Prefix64(address),
+        _ => address.ToString(),
+    };
+
+    private static string Prefix64(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return $"{new IPAddress(bytes)}/64";
+    }
 }
