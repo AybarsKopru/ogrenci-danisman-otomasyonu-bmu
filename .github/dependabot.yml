@@ -27,6 +27,10 @@ updates:
         patterns: ["react-hook-form", "@hookform/*", "zod"]
       test:
         patterns: ["vitest", "@testing-library/*", "jsdom"]
+    # @types/node, çalıştırdığımız Node sürümüyle (şu an 22) aynı ana sürümde kalmalı; Node yükseltilirken elle güncellenir
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # Uçtan uca testler: Playwright paketleri aynı sürümde kalmalı (playwright-core, axe eklentisinin de kullandığı çekirdek)
   - package-ecosystem: npm
@@ -37,6 +41,10 @@ updates:
     groups:
       playwright:
         patterns: ["@playwright/*", "playwright-core", "@axe-core/*"]
+    # @types/node, çalıştırdığımız Node sürümüyle (şu an 22) aynı ana sürümde kalmalı; Node yükseltilirken elle güncellenir
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories: ["/backend", "/frontend"]
