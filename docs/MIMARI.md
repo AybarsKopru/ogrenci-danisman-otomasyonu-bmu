@@ -67,6 +67,7 @@ Api katmanı bunları HTTP yanıtına çevirir.
 | Kimlik/okul bilgisi güncelleme | ✔ | ✔ | ✘ | Kendisi, yalnızca onaydan önce |
 | Danışman hesabı açma / düzenleme | ✔ | ✘ | Kendi ofis ve görüşme bilgileri | ✘ |
 | Kullanıcı yönetimi, fakülte/bölüm | ✔ | ✘ | ✘ | ✘ |
+| Öğrenci / danışman silme (çöp kutusu) ve geri alma | ✔ | ✘ | ✘ | ✘ |
 
 ## 5. Kişisel verilerin korunması (KVKK)
 - **Şifreli alanlar** (AES-256-GCM): TC kimlik no, danışman notları, kuyruktaki e-posta içerikleri
@@ -89,7 +90,16 @@ Api katmanı bunları HTTP yanıtına çevirir.
 - Eşzamanlılık: PostgreSQL `xmin` sistem sütunu sürüm olarak kullanılır
 - Türkçe: isim sütunları Türkçe sıralama kuralıyla (ICU `tr-TR`) sıralanır; arama Türkçe karakterden bağımsızdır
   ("celik" → "Çelik") ve trigram indeksiyle hızlıdır
-- Silme yok (tek istisna: süresi dolan doğrulanmamış öz kayıtlar, bkz. §5): hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
+- Kalıcı silme yok (tek istisna: süresi dolan doğrulanmamış öz kayıtlar, bkz. §5): hesaplar pasifleştirilir, öğrenciler akademik durumla (mezun/ayrıldı) kapatılır, atamalar bitiş tarihiyle kapanır
+- **Çöp kutusu** (2026-10-22): Admin öğrenci ve danışmanı gerekçesiyle "siler"; kayıt `DeletedAt`/`DeletedByUserId`/`DeletionReason` ile işaretlenir
+  (veritabanı kısıtı: silinmiş kayıtta gerekçe zorunlu), giriş hesabı kapanır ve oturumları anında düşer, Admin geri alabilir
+  - Öğrencide **genel sorgu filtresi** var (`HasQueryFilter`): silinen öğrenci hiçbir listede, detayda, dışa aktarmada, istatistikte görünmez.
+    Yalnızca çöp kutusu, log ekranı ve **tekrar kayıt kontrolleri** (`IgnoreQueryFilters`) görür: silinmiş öğrencinin TC/numarasıyla yeni kayıt
+    açılamaz, okul aktarımı bu satırı çakışma sayar. Silmede aktif danışman ataması kapanır; geri alınan öğrenciye danışman elle yeniden atanır
+  - Danışmanda genel filtre **yok** (atama geçmişi ve notlar silinmiş danışmana bağlı kalmalı; filtre bu satırları sessizce gizlerdi).
+    Danışman listeleri, atama ve istatistik sorguları `DeletedAt == null` koşulunu açıkça yazar. Aktif öğrencisi olan danışman silinemez;
+    yazdığı notlar öğrencide kalır ve yazan "Silinmiş danışman" görünür
+  - Hesap silinmeden önce pasifse geri alınınca da pasif kalır; çöp kutusundaki bir kaydın hesabı Kullanıcılar ekranından açılamaz
 
 ## 7. Danışman notları
 - Erişim: yalnızca öğrencinin **şu anki** danışmanı (her istekte veritabanından kontrol). Admin, Okul Yetkilisi ve öğrenci not içeriğini göremez
@@ -124,6 +134,12 @@ Api katmanı bunları HTTP yanıtına çevirir.
   kişisel veri erişimi (öğrenci detayı görüntüleme ve TC'nin tam gösterilip gösterilmediği, not okuma, dışa aktarma, okul kaydı sorgusu)
 - **Gizlilik:** TC maskeli; not konusu/içeriği `[gizli]`, şifre özeti `[ayarlandı]` olarak yazılır. Admin de bu verileri loglardan göremez.
   Hangi alanın nasıl yazılacağı tek yerde: `AuditPolicy`
+- **Gösterim:** İşlem, tablo, alan adları ve değerler Türkçe gösterilir (`AuditLabels`: "AcademicStatus: Active" → "Akademik durum: Aktif");
+  kimlik alanlarında kimlik yerine kaydın adı (bölüm, danışman, kullanıcı), listede kaydın adı ("Ayşe Yılmaz (233301006)") ve neyin değiştiği görünür.
+  Log ekranı ve Excel aynı metni kullanır. Yeni bir alan veya olay ayrıntısı loglanmaya başlarsa `AuditLabels`'a da eklenir
+  (`EveryAuditAction_HasATurkishLabel` testi işlem adlarını korur). Çöpe taşıma/geri alma ayrı işlem adıyla (`MovedToTrash`, `RestoredFromTrash`) yazılır
+- **Excel'e aktarma:** `GET admin/audit-logs/export` listeyle aynı filtrelerle, en fazla 20.000 kayıt (`Export:MaxAuditLogRows`); dosyada KVKK uyarısı,
+  hücreler metin; dışa aktarmanın kendisi `AuditLogsExported` olayı olarak loglanır
 - **Kişi:** HTTP isteğinde token'daki kullanıcı; arka plan işlerinde (aktarım) işlemi onaylayan kişi; giriş öncesi işlemlerde
   (kayıt, şifre sıfırlama) ilgili hesap (`IAuditContext.ActAs`)
 - **İlgili öğrenci** (`SubjectStudentId`): KVKK kapsamında "verilerime kim erişti / kim değiştirdi" sorusu tek sorguyla yanıtlanır
