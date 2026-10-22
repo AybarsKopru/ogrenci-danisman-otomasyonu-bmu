@@ -114,12 +114,7 @@ public sealed class UserAdminService(
             return UserErrors.AdvisorHasStudents;
         }
 
-        user.IsActive = false;
-
-        // Güvenlik damgası değişince kullanıcının elindeki tüm access token'lar bir sonraki istekte reddedilir
-        await userManager.UpdateSecurityStampAsync(user);
-        await db.RevokeAllRefreshTokensAsync(userId, timeProvider.GetUtcNow(), cancellationToken);
-        sessions.Invalidate(userId);
+        await CloseAsync(user, cancellationToken);
         return Result.Success();
     }
 
@@ -136,10 +131,54 @@ public sealed class UserAdminService(
             return Result.Success();
         }
 
+        if (await db.Students.IgnoreQueryFilters().AnyAsync(s => s.UserId == userId && s.DeletedAt != null, cancellationToken)
+            || await db.Advisors.AnyAsync(a => a.UserId == userId && a.DeletedAt != null, cancellationToken))
+        {
+            return UserErrors.InTrash;
+        }
+
+        await OpenAsync(user);
+        return Result.Success();
+    }
+
+    public async Task<bool> DisableSignInAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException($"Kullanıcı bulunamadı: {userId}");
+        if (!user.IsActive)
+        {
+            return false;
+        }
+
+        await CloseAsync(user, cancellationToken);
+        return true;
+    }
+
+    public async Task EnableSignInAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException($"Kullanıcı bulunamadı: {userId}");
+        if (!user.IsActive)
+        {
+            await OpenAsync(user);
+        }
+    }
+
+    private async Task CloseAsync(ApplicationUser user, CancellationToken cancellationToken)
+    {
+        user.IsActive = false;
+
+        // Güvenlik damgası değişince kullanıcının elindeki tüm access token'lar bir sonraki istekte reddedilir
+        await userManager.UpdateSecurityStampAsync(user);
+        await db.RevokeAllRefreshTokensAsync(user.Id, timeProvider.GetUtcNow(), cancellationToken);
+        sessions.Invalidate(user.Id);
+    }
+
+    private async Task OpenAsync(ApplicationUser user)
+    {
         user.IsActive = true;
         await userManager.UpdateAsync(user);
-        sessions.Invalidate(userId);
-        return Result.Success();
+        sessions.Invalidate(user.Id);
     }
 
     public async Task<Result> SendPasswordResetAsync(Guid userId, CancellationToken cancellationToken)

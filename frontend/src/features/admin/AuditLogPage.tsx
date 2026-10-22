@@ -1,4 +1,5 @@
 import CloseIcon from '@mui/icons-material/Close'
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import FilterAltOffOutlined from '@mui/icons-material/FilterAltOffOutlined'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import {
@@ -23,20 +24,24 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { adminApi, type AuditLogFilter } from '../../api/endpoints'
+import { errorMessage } from '../../api/http'
 import { queryKeys } from '../../api/queryKeys'
 import { AuditCategoryValues, type AuditCategory, type AuditLogDto } from '../../api/types.gen'
 import type { Tone } from '../../app/theme'
 import { DetailList } from '../../components/DetailList'
 import { ErrorAlert } from '../../components/ErrorAlert'
+import { useNotify } from '../../components/notify'
 import { PageHeader } from '../../components/PageHeader'
 import { EmptyState } from '../../components/StatePages'
 import { SoftChip } from '../../components/StatusChips'
 import { formatDateTime } from '../../lib/format'
-import { auditActionLabels, auditCategoryLabels, auditReasonLabels, auditTableLabels, labelOf } from '../../lib/labels'
+import { saveFile } from '../../lib/hooks'
+import { auditActionLabels, auditCategoryLabels, auditTableLabels, labelOf } from '../../lib/labels'
+import { UserAutocomplete, type UserRef } from '../users/UserAutocomplete'
 
 const PAGE_SIZE = 50
 const TEXT_KEYS = ['action', 'tableName', 'recordId', 'userId', 'subjectStudentId'] as const
@@ -58,12 +63,16 @@ const toLocalInput = (iso: string | null) => {
 }
 
 /**
- * Değiştirilemez log kayıtları (yalnızca Admin). TC kimlik no maskeli, not içerikleri "[gizli]" olarak yazılır;
+ * Değiştirilemez log kayıtları (yalnızca Admin): kim, ne zaman, hangi kayıtta, neyi değiştirdi. Alan adları ve değerler
+ * backend'den Türkçe gelir (ekran ve Excel aynı metni gösterir). TC kimlik no maskeli, not içerikleri "[gizli]" olarak yazılır;
  * Admin de bu verileri loglardan göremez. Bir öğrenciye göre filtrelenince "verilerime kim erişti" sorusu yanıtlanır.
  */
 export default function AuditLogPage() {
+  const notify = useNotify()
   const [params, setParams] = useSearchParams()
   const [selected, setSelected] = useState<AuditLogDto | null>(null)
+  // Kullanıcı filtresinde adres çubuğunda yalnızca kimlik durur; seçilen kişinin adı ekranda tutulur
+  const [selectedUser, setSelectedUser] = useState<UserRef | null>(null)
 
   const filter = useMemo<AuditLogFilter>(() => {
     const category = params.get('category')
@@ -80,6 +89,12 @@ export default function AuditLogPage() {
 
   const logs = useQuery({ queryKey: queryKeys.admin.auditLogs(filter), queryFn: () => adminApi.auditLogs(filter), placeholderData: keepPreviousData })
 
+  const exportMutation = useMutation({
+    mutationFn: () => adminApi.exportAuditLogs(filter),
+    onSuccess: (file) => saveFile(file.blob, file.fileName),
+    onError: (error) => notify.error(errorMessage(error)),
+  })
+
   const update = (changes: Partial<Record<string, string | undefined>>) => {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(changes)) {
@@ -90,14 +105,32 @@ export default function AuditLogPage() {
     setParams(next, { replace: true })
   }
 
+  const filterByUser = (user: UserRef | null) => {
+    setSelectedUser(user)
+    update({ userId: user?.id })
+  }
+
   const data = logs.data
   const hasFilters = [...params.keys()].some((key) => key !== 'page')
+  const shownUser = selectedUser && selectedUser.id === filter.userId ? selectedUser : null
+  const userChipLabel = shownUser ? `Kullanıcı: ${shownUser.fullName}` : 'Seçili kullanıcının işlemleri'
 
   return (
     <>
       <PageHeader
         title="Log kayıtları"
-        subtitle="Kayıtlar değiştirilemez ve silinemez. Kişisel veriler loglarda maskeli tutulur."
+        subtitle="Kim, ne zaman, hangi kayıtta, neyi değiştirdi. Kayıtlar değiştirilemez ve silinemez; kişisel veriler maskeli tutulur."
+        actions={
+          <Button
+            variant="outlined"
+            startIcon={<FileDownloadOutlined />}
+            loading={exportMutation.isPending}
+            onClick={() => exportMutation.mutate()}
+            disabled={!data || data.totalCount === 0}
+          >
+            Excel'e aktar
+          </Button>
+        }
       />
       <Card>
         <Grid container spacing={1.5} sx={{ p: 2 }}>
@@ -119,7 +152,14 @@ export default function AuditLogPage() {
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 4, md: 2 }}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <UserAutocomplete
+              label="İşlemi yapan kişi"
+              value={shownUser}
+              onChange={filterByUser}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField select label="Kategori" value={filter.category ?? ''} onChange={(event) => update({ category: event.target.value || undefined })}>
               <MenuItem value="">Tümü</MenuItem>
               {AuditCategoryValues.map((value) => (
@@ -129,7 +169,7 @@ export default function AuditLogPage() {
               ))}
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, sm: 4, md: 2 }}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField select label="İşlem" value={filter.action ?? ''} onChange={(event) => update({ action: event.target.value || undefined })}>
               <MenuItem value="">Tümü</MenuItem>
               {Object.entries(auditActionLabels).map(([value, label]) => (
@@ -139,7 +179,7 @@ export default function AuditLogPage() {
               ))}
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, sm: 4, md: 2 }}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField select label="Tablo" value={filter.tableName ?? ''} onChange={(event) => update({ tableName: event.target.value || undefined })}>
               <MenuItem value="">Tümü</MenuItem>
               {Object.entries(auditTableLabels).map(([value, label]) => (
@@ -153,12 +193,19 @@ export default function AuditLogPage() {
 
         {hasFilters && (
           <Stack direction="row" spacing={1} useFlexGap sx={{ px: 2, pb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-            {filter.userId && <Chip label="Seçili kullanıcının işlemleri" onDelete={() => update({ userId: undefined })} color="primary" variant="outlined" />}
+            {filter.userId && <Chip label={userChipLabel} onDelete={() => filterByUser(null)} color="primary" variant="outlined" />}
             {filter.subjectStudentId && (
               <Chip label="Seçili öğrenciyle ilgili kayıtlar" onDelete={() => update({ subjectStudentId: undefined })} color="primary" variant="outlined" />
             )}
             {filter.recordId && <Chip label={`Kayıt: ${filter.recordId}`} onDelete={() => update({ recordId: undefined })} color="primary" variant="outlined" />}
-            <Button size="small" startIcon={<FilterAltOffOutlined />} onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+            <Button
+              size="small"
+              startIcon={<FilterAltOffOutlined />}
+              onClick={() => {
+                setSelectedUser(null)
+                setParams(new URLSearchParams(), { replace: true })
+              }}
+            >
               Filtreleri temizle
             </Button>
           </Stack>
@@ -176,8 +223,9 @@ export default function AuditLogPage() {
                     <TableCell>Zaman</TableCell>
                     <TableCell>Kategori</TableCell>
                     <TableCell>İşlem</TableCell>
-                    <TableCell>Tablo</TableCell>
-                    <TableCell>Kullanıcı</TableCell>
+                    <TableCell>Kayıt</TableCell>
+                    <TableCell>Ne değişti</TableCell>
+                    <TableCell>Kim yaptı</TableCell>
                     <TableCell>IP</TableCell>
                   </TableRow>
                 </TableHead>
@@ -188,8 +236,14 @@ export default function AuditLogPage() {
                       <TableCell>
                         <SoftChip label={auditCategoryLabels[log.category]} tone={categoryTones[log.category]} />
                       </TableCell>
-                      <TableCell>{labelOf(auditActionLabels, log.action)}</TableCell>
-                      <TableCell>{labelOf(auditTableLabels, log.tableName)}</TableCell>
+                      <TableCell>
+                        {labelOf(auditActionLabels, log.action)}
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          {labelOf(auditTableLabels, log.tableName)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{log.recordLabel ?? '—'}</TableCell>
+                      <TableCell sx={{ maxWidth: 280, overflowWrap: 'anywhere', color: 'text.secondary' }}>{summarize(log)}</TableCell>
                       <TableCell>
                         {log.userName ?? (log.userId ? 'Silinmiş kullanıcı' : 'Sistem')}
                         {log.userEmail && (
@@ -227,8 +281,12 @@ export default function AuditLogPage() {
           <AuditLogDetail
             log={selected}
             onClose={() => setSelected(null)}
-            onFilter={(changes) => {
-              update(changes)
+            onFilterUser={() => {
+              filterByUser({ id: selected.userId!, fullName: selected.userName ?? 'seçili kullanıcı' })
+              setSelected(null)
+            }}
+            onFilterStudent={() => {
+              update({ subjectStudentId: selected.subjectStudentId ?? undefined })
               setSelected(null)
             }}
           />
@@ -238,16 +296,38 @@ export default function AuditLogPage() {
   )
 }
 
+/** Listede bir bakışta "ne oldu": değişen alanlar, silme gerekçesi veya olayın ayrıntısı. */
+function summarize(log: AuditLogDto): string {
+  const changes = log.changes
+  if (log.action === 'Created') return 'Yeni kayıt'
+  if (log.action === 'Deleted') return 'Kayıt kalıcı olarak silindi'
+  if (log.action === 'MovedToTrash' || log.action === 'RestoredFromTrash') {
+    const reason = changes.find((c) => c.field === 'DeletionReason')
+    return reason?.newValue ? `Gerekçe: ${reason.newValue}` : ''
+  }
+  if (log.category === 'DataChange') {
+    const labels = changes.map((c) => c.label)
+    return labels.length === 0 ? '' : `${labels.slice(0, 3).join(', ')}${labels.length > 3 ? ` +${labels.length - 3} alan` : ''} değişti`
+  }
+  return changes
+    .filter((c) => c.newValue)
+    .slice(0, 2)
+    .map((c) => `${c.label}: ${c.newValue}`)
+    .join(' · ')
+}
+
 function AuditLogDetail({
   log,
   onClose,
-  onFilter,
+  onFilterUser,
+  onFilterStudent,
 }: {
   log: AuditLogDto
   onClose: () => void
-  onFilter: (changes: Record<string, string | undefined>) => void
+  onFilterUser: () => void
+  onFilterStudent: () => void
 }) {
-  const changes = useMemo(() => diff(log.oldValues, log.newValues), [log])
+  const dataChange = log.category === 'DataChange'
 
   return (
     <Box sx={{ p: 3 }}>
@@ -264,11 +344,11 @@ function AuditLogDetail({
           { label: 'Zaman', value: formatDateTime(log.timestamp) },
           { label: 'Kategori', value: auditCategoryLabels[log.category] },
           { label: 'Tablo', value: labelOf(auditTableLabels, log.tableName) },
-          { label: 'Kayıt', value: log.recordId, wide: true },
+          { label: 'Kayıt', value: log.recordLabel ?? log.recordId, wide: true },
           {
-            label: 'Kullanıcı',
+            label: 'Kim yaptı',
             value: log.userId ? (
-              <Link component="button" type="button" onClick={() => onFilter({ userId: log.userId ?? undefined })}>
+              <Link component="button" type="button" onClick={onFilterUser}>
                 {log.userName ?? log.userId} — tüm işlemleri
               </Link>
             ) : (
@@ -283,7 +363,7 @@ function AuditLogDetail({
                 <Link component={RouterLink} to={`/ogrenciler/${log.subjectStudentId}`}>
                   Öğrenciyi aç
                 </Link>
-                <Link component="button" type="button" onClick={() => onFilter({ subjectStudentId: log.subjectStudentId ?? undefined })}>
+                <Link component="button" type="button" onClick={onFilterStudent}>
                   Bu öğrenciyle ilgili tüm kayıtlar
                 </Link>
               </Stack>
@@ -295,27 +375,27 @@ function AuditLogDetail({
         ]}
       />
       <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-        {log.category === 'DataChange' ? 'Değişen alanlar' : 'Ayrıntılar'}
+        {dataChange ? 'Değişen alanlar' : 'Ayrıntılar'}
       </Typography>
-      {changes.length === 0 ? (
+      {log.changes.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           Ek bilgi yok.
         </Typography>
       ) : (
-        <Table size="small" sx={{ tableLayout: 'fixed' }}>
+        <Table size="small" sx={{ tableLayout: 'fixed' }} aria-label={dataChange ? 'Değişen alanlar' : 'Ayrıntılar'}>
           <TableHead>
             <TableRow>
               <TableCell sx={{ width: '30%' }}>Alan</TableCell>
-              {log.category === 'DataChange' && <TableCell>Eski değer</TableCell>}
-              <TableCell>{log.category === 'DataChange' ? 'Yeni değer' : 'Değer'}</TableCell>
+              {dataChange && <TableCell>Eski değer</TableCell>}
+              <TableCell>{dataChange ? 'Yeni değer' : 'Değer'}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {changes.map((change) => (
+            {log.changes.map((change) => (
               <TableRow key={change.field}>
-                <TableCell sx={{ fontFamily: 'monospace', fontSize: 12, overflowWrap: 'anywhere' }}>{change.field}</TableCell>
-                {log.category === 'DataChange' && <TableCell sx={{ fontSize: 12, overflowWrap: 'anywhere', color: 'text.secondary' }}>{change.before}</TableCell>}
-                <TableCell sx={{ fontSize: 12, overflowWrap: 'anywhere' }}>{change.after}</TableCell>
+                <TableCell sx={{ fontSize: 12, fontWeight: 500, overflowWrap: 'anywhere' }}>{change.label}</TableCell>
+                {dataChange && <TableCell sx={{ fontSize: 12, overflowWrap: 'anywhere', color: 'text.secondary' }}>{shown(change.oldValue)}</TableCell>}
+                <TableCell sx={{ fontSize: 12, overflowWrap: 'anywhere' }}>{shown(change.newValue)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -325,21 +405,4 @@ function AuditLogDetail({
   )
 }
 
-/** Eski ve yeni değerleri alan alan karşılaştırır (log kayıtlarında yalnızca değişen alanlar tutulur). */
-function diff(oldValues: unknown, newValues: unknown) {
-  const asRecord = (value: unknown): Record<string, unknown> =>
-    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : value === null || value === undefined ? {} : { değer: value }
-  const before = asRecord(oldValues)
-  const after = asRecord(newValues)
-  const show = (field: string, value: unknown) => {
-    if (value === undefined) return ''
-    if (value === null) return '(boş)'
-    if (field === 'reason' && typeof value === 'string') return labelOf(auditReasonLabels, value)
-    return typeof value === 'object' ? JSON.stringify(value) : String(value)
-  }
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].map((field) => ({
-    field,
-    before: show(field, before[field]),
-    after: show(field, after[field]),
-  }))
-}
+const shown = (value: string | null | undefined) => value ?? '(boş)'

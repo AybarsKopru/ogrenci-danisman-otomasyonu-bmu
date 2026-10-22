@@ -1,4 +1,4 @@
-import type { AdvisorFilter, AuditLogFilter, ImportRowFilter, Paging, StudentFilter, UserFilter } from './endpoints'
+import type { AdvisorFilter, AuditLogFilter, ImportRowFilter, Paging, StudentFilter, TrashFilter, UserFilter } from './endpoints'
 import type { NoteType } from './types.gen'
 
 /**
@@ -50,5 +50,10 @@ export const queryKeys = {
   admin: {
     dashboard: ['admin', 'dashboard'] as const,
     auditLogs: (filter: AuditLogFilter) => ['admin', 'audit-logs', filter] as const,
+  },
+
+  trash: {
+    all: ['trash'] as const,
+    list: (filter: TrashFilter) => ['trash', 'list', filter] as const,
   },
 }

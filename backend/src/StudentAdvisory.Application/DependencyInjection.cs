@@ -10,6 +10,7 @@ using StudentAdvisory.Application.Organization;
 using StudentAdvisory.Application.Registration;
 using StudentAdvisory.Application.SchoolRegistry;
 using StudentAdvisory.Application.Students;
+using StudentAdvisory.Application.Trash;
 
 namespace StudentAdvisory.Application;
 
@@ -41,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<StudentImportRowApplier>();
         services.AddScoped<DashboardService>();
         services.AddScoped<AuditLogService>();
+        services.AddScoped<TrashService>();
 
         return services;
     }

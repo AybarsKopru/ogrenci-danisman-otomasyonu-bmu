@@ -43,6 +43,15 @@ public interface IUserAdminService
 
     Task<Result> ActivateAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Kayıt çöp kutusuna taşınırken hesabı kapatır (oturumlar anında düşer). Hesabın önceden aktif olup olmadığını döner.
+    /// Değişiklik çağıranın işlemine dahildir.
+    /// </summary>
+    Task<bool> DisableSignInAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Kayıt çöp kutusundan geri alınınca hesabı yeniden açar.</summary>
+    Task EnableSignInAsync(Guid userId, CancellationToken cancellationToken);
+
     /// <summary>Kullanıcıya şifre sıfırlama bağlantısı gönderir (Admin şifreyi hiçbir zaman görmez).</summary>
     Task<Result> SendPasswordResetAsync(Guid userId, CancellationToken cancellationToken);
 }
@@ -62,6 +71,10 @@ public static class UserErrors
         "Bu danışmanın aktif öğrencileri var. Hesabı pasifleştirmeden önce öğrencilerini başka bir danışmana aktarın.");
 
     public static readonly Error Inactive = Error.Conflict("user.inactive", "Hesap pasif durumda.");
+
+    public static readonly Error InTrash = Error.Conflict(
+        "user.in_trash",
+        "Bu hesabın öğrenci/danışman kaydı çöp kutusunda. Hesabı açmak için kaydı çöp kutusundan geri alın.");
 }
 
 public sealed class CreateStaffUserRequestValidator : AbstractValidator<CreateStaffUserRequest>

@@ -75,6 +75,7 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'panel', ...page(() => import('../features/admin/DashboardPage')) },
                   { path: 'loglar', ...page(() => import('../features/admin/AuditLogPage')) },
+                  { path: 'cop-kutusu', ...page(() => import('../features/trash/TrashPage')) },
                   { path: 'kullanicilar', ...page(() => import('../features/users/UsersPage')) },
                   { path: 'fakulteler', ...page(() => import('../features/organization/OrganizationPage')) },
                 ],

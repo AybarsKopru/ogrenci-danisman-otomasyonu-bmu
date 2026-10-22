@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using StudentAdvisory.Application.Common;
+using StudentAdvisory.Domain.Common;
 using StudentAdvisory.Domain.Entities;
 using StudentAdvisory.Infrastructure.Persistence;
 
@@ -102,7 +103,7 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
         {
             EntityState.Added => AuditActions.Created,
             EntityState.Deleted => AuditActions.Deleted,
-            _ => AuditActions.Updated,
+            _ => TrashAction(entry) ?? AuditActions.Updated,
         };
 
         return new AuditLog(
@@ -117,6 +118,28 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
             audit.IpAddress,
             audit.TraceId,
             now);
+    }
+
+    /// <summary>Kayıt çöp kutusuna taşındıysa veya oradan geri alındıysa bu işlem adı yazılır.</summary>
+    private static string? TrashAction(EntityEntry entry)
+    {
+        if (entry.Entity is not TrashableEntity)
+        {
+            return null;
+        }
+
+        var deletedAt = entry.Property(nameof(TrashableEntity.DeletedAt));
+        if (!deletedAt.IsModified)
+        {
+            return null;
+        }
+
+        return (deletedAt.OriginalValue, deletedAt.CurrentValue) switch
+        {
+            (null, not null) => AuditActions.MovedToTrash,
+            (not null, null) => AuditActions.RestoredFromTrash,
+            _ => null,
+        };
     }
 
     /// <summary>Değişikliğin ilgili olduğu öğrenci (öğrencinin kendisi veya velisi, ataması, notu).</summary>

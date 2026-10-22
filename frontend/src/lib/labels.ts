@@ -111,6 +111,8 @@ export const auditActionLabels: Record<string, string> = {
   Created: 'Oluşturuldu',
   Updated: 'Güncellendi',
   Deleted: 'Silindi',
+  MovedToTrash: 'Çöp kutusuna taşındı',
+  RestoredFromTrash: 'Çöp kutusundan geri alındı',
   LoginSucceeded: 'Giriş yapıldı',
   LoginFailed: 'Başarısız giriş',
   LockedOut: 'Hesap kilitlendi',
@@ -127,16 +129,8 @@ export const auditActionLabels: Record<string, string> = {
   NotesViewed: 'Notlar görüntülendi',
   StudentsExported: 'Öğrenci listesi dışa aktarıldı',
   RegistryRecordViewed: 'Okul kaydı sorgulandı',
-}
-
-/** Güvenlik olaylarındaki neden kodları (ör. başarısız girişin nedeni) */
-export const auditReasonLabels: Record<string, string> = {
-  unknown_email: 'Kayıtlı olmayan e-posta',
-  wrong_password: 'Yanlış şifre',
-  locked_out: 'Hesap kilitli',
-  inactive_account: 'Hesap pasif',
-  email_not_confirmed: 'E-posta doğrulanmamış',
-  wrong_current_password: 'Mevcut şifre yanlış',
+  TrashViewed: 'Çöp kutusu görüntülendi',
+  AuditLogsExported: 'Log kayıtları dışa aktarıldı',
 }
 
 export const auditTableLabels: Record<string, string> = {
@@ -152,6 +146,7 @@ export const auditTableLabels: Record<string, string> = {
   Departments: 'Bölümler',
   StudentImports: 'Okul aktarımları',
   StudentImportRows: 'Aktarım satırları',
+  AuditLogs: 'Log kayıtları',
 }
 
 export const classYearLabel = (classYear: number) => (classYear === 0 ? 'Hazırlık' : `${classYear}. sınıf`)

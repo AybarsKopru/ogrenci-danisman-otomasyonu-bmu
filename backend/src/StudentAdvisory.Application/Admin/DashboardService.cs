@@ -64,6 +64,7 @@ public sealed class DashboardService(IAppDbContext db, IIdentityService identity
     private async Task<AdvisorStatisticsDto> GetAdvisorStatisticsAsync(CancellationToken cancellationToken)
     {
         var loads = await db.Advisors.AsNoTracking()
+            .Where(a => a.DeletedAt == null)
             .Select(a => new
             {
                 a.Id,
@@ -100,7 +101,7 @@ public sealed class DashboardService(IAppDbContext db, IIdentityService identity
                 ActiveStudents = db.Students.Count(s => s.DepartmentId == d.Id
                     && s.RegistrationStatus == RegistrationStatus.Approved
                     && (s.AcademicStatus == AcademicStatus.Active || s.AcademicStatus == AcademicStatus.Frozen)),
-                Advisors = db.Advisors.Count(a => a.DepartmentId == d.Id),
+                Advisors = db.Advisors.Count(a => a.DepartmentId == d.Id && a.DeletedAt == null),
             })
             .OrderByDescending(d => d.ActiveStudents)
             .ThenBy(d => d.Name)

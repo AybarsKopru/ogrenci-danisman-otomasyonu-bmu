@@ -124,6 +124,16 @@ public sealed class StudentImportPlanner(
             ? byNumber
             : await FindAsync(s => s.NationalIdHash == nationalIdHash, cancellationToken);
 
+        // Çöp kutusundaki kayıt okul aktarımıyla sessizce geri gelmez ve yerine yenisi açılamaz: Admin karar verir
+        if (byNumber is { IsDeleted: true } || byNationalId is { IsDeleted: true })
+        {
+            return new ImportPlan(
+                ImportRowAction.Conflict,
+                ["Bu öğrencinin kaydı çöp kutusunda. Aktarmak için Admin'in kaydı çöp kutusundan geri alması gerekir."],
+                (byNumber ?? byNationalId)!.Id,
+                planned);
+        }
+
         if (byNumber is null && byNationalId is null)
         {
             if (record.AcademicStatus is AcademicStatus.Graduated or AcademicStatus.Withdrawn)
@@ -194,9 +204,9 @@ public sealed class StudentImportPlanner(
     }
 
     private Task<StudentKey?> FindAsync(System.Linq.Expressions.Expression<Func<Student, bool>> predicate, CancellationToken cancellationToken) =>
-        db.Students.AsNoTracking()
+        db.Students.IgnoreQueryFilters().AsNoTracking()
             .Where(predicate)
-            .Select(s => new StudentKey(s.Id, s.StudentNumber, s.NationalIdHash, s.RegistrationStatus))
+            .Select(s => new StudentKey(s.Id, s.StudentNumber, s.NationalIdHash, s.RegistrationStatus, s.DeletedAt != null))
             .FirstOrDefaultAsync(cancellationToken);
 
     private static List<string> DescribeChanges(Student existing, PlannedStudent planned, ImportReferenceData reference)
@@ -229,5 +239,5 @@ public sealed class StudentImportPlanner(
         return changes;
     }
 
-    private sealed record StudentKey(Guid Id, string StudentNumber, string NationalIdHash, RegistrationStatus RegistrationStatus);
+    private sealed record StudentKey(Guid Id, string StudentNumber, string NationalIdHash, RegistrationStatus RegistrationStatus, bool IsDeleted);
 }

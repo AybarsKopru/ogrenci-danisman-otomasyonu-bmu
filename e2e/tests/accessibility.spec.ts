@@ -30,7 +30,7 @@ test.describe('Erişilebilirlik (WCAG 2.1 AA)', () => {
   }
 
   const rolePages: { role: string; account: Account; paths: string[] }[] = [
-    { role: 'Admin', account: accounts.admin, paths: ['/panel', '/kullanicilar', '/fakulteler', '/loglar'] },
+    { role: 'Admin', account: accounts.admin, paths: ['/panel', '/kullanicilar', '/fakulteler', '/loglar', '/cop-kutusu'] },
     { role: 'Okul Yetkilisi', account: accounts.official, paths: ['/ogrenciler', '/danismanlar', '/aktarimlar', '/ogrenciler/yeni'] },
     { role: 'Danışman', account: accounts.advisor1, paths: ['/ogrenciler', '/profilim'] },
     { role: 'Öğrenci', account: accounts.student1, paths: ['/bilgilerim'] },

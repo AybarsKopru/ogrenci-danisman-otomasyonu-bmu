@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add'
+import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import SearchIcon from '@mui/icons-material/Search'
 import SupervisorAccountOutlined from '@mui/icons-material/SupervisorAccountOutlined'
@@ -26,8 +27,9 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { advisorsApi } from '../../api/endpoints'
+import { advisorsApi, trashApi } from '../../api/endpoints'
 import { queryKeys } from '../../api/queryKeys'
+import type { AdvisorListItemDto } from '../../api/types.gen'
 import { useCurrentUser } from '../../auth/AuthContext'
 import { hasAnyRole } from '../../auth/roles'
 import { ErrorAlert } from '../../components/ErrorAlert'
@@ -37,9 +39,10 @@ import { ActiveChip } from '../../components/StatusChips'
 import { useDebouncedValue } from '../../lib/hooks'
 import { Roles } from '../../lib/labels'
 import { useFaculties } from '../organization/useFaculties'
+import { MoveToTrashDialog } from '../trash/MoveToTrashDialog'
 import { AdvisorFormDialog } from './AdvisorFormDialog'
 
-/** Danışman listesi (Admin ve Okul Yetkilisi). Danışman hesabı açma ve düzenleme yalnızca Admin'dedir. */
+/** Danışman listesi (Admin ve Okul Yetkilisi). Danışman hesabı açma, düzenleme ve silme yalnızca Admin'dedir. */
 export default function AdvisorListPage() {
   const user = useCurrentUser()
   const admin = hasAnyRole(user, [Roles.Admin])
@@ -50,6 +53,7 @@ export default function AdvisorListPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [dialog, setDialog] = useState<{ advisorId?: string } | null>(null)
+  const [deleting, setDeleting] = useState<AdvisorListItemDto | null>(null)
   const debouncedSearch = useDebouncedValue(search.trim())
 
   const filter = {
@@ -192,6 +196,13 @@ export default function AdvisorListPage() {
                               </IconButton>
                             </Tooltip>
                           )}
+                          {admin && (
+                            <Tooltip title="Sil">
+                              <IconButton size="small" color="error" aria-label={`${advisor.fullName} sil`} onClick={() => setDeleting(advisor)}>
+                                <DeleteOutlineOutlined fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
                         </Stack>
                       </TableCell>
                     </TableRow>
@@ -215,6 +226,22 @@ export default function AdvisorListPage() {
         )}
       </Card>
       {dialog && <AdvisorFormDialog advisorId={dialog.advisorId} onClose={() => setDialog(null)} />}
+      {deleting && (
+        <MoveToTrashDialog
+          name={deleting.fullName}
+          description={
+            deleting.activeStudentCount > 0
+              ? `Bu danışmanın ${deleting.activeStudentCount} aktif öğrencisi var; silmeden önce öğrencilerini başka bir danışmana aktarmanız gerekir.`
+              : 'Danışman listelerden kalkar, hesabı kapanır ve açık oturumları sonlanır. Yazdığı notlar öğrencilerde kalır ("Silinmiş danışman" olarak görünür). Çöp kutusu sayfasından geri alınabilir.'
+          }
+          onSubmit={async (reason) => {
+            // Listede sürüm bilgisi yok: güncel sürüm silmeden hemen önce okunur
+            const current = await advisorsApi.get(deleting.id)
+            await trashApi.moveAdvisor(deleting.id, { reason, version: current.version })
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </>
   )
 }

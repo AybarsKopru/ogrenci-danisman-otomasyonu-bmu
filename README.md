@@ -74,7 +74,8 @@ Menü role göre değişir; her sayfa ve her API isteği ayrıca backend'de yetk
 | `/danismanlar` | Danışman listesi (hesap açma/düzenleme yalnızca Admin) | Admin, Okul Yetkilisi |
 | `/aktarimlar`, `/aktarimlar/:id` | Okul sisteminden aktarım: önizleme → onay | Admin, Okul Yetkilisi |
 | `/profilim` | Ofis ve görüşme bilgileri | Danışman |
-| `/panel`, `/loglar`, `/kullanicilar`, `/fakulteler` | Yönetim paneli, log kayıtları, kullanıcılar, fakülte ve bölümler | Admin |
+| `/panel`, `/loglar`, `/kullanicilar`, `/fakulteler` | Yönetim paneli, log kayıtları (kişiye göre arama, Excel), kullanıcılar, fakülte ve bölümler | Admin |
+| `/cop-kutusu` | Silinen öğrenci ve danışmanlar; geri alma (silme düğmesi öğrenci detayında ve danışman listesinde) | Admin |
 
 ## API
 Tüm uç noktalar `/api/v1` altındadır. Hata yanıtları standart biçimdedir (RFC 9457): `{ title, status, detail, code, traceId, errors? }`.
@@ -95,7 +96,8 @@ Ayrıntılı ve denenebilir liste için `/api/docs` sayfasına bakın.
 | Danışmanlar | `GET advisors`, `GET advisors/{id}` · `POST advisors`, `PUT advisors/{id}` | Admin + Okul Yetkilisi · yalnızca Admin |
 | Kullanıcılar | `GET users`, `POST users`, `POST users/{id}/deactivate`, `activate`, `password-reset` | Admin |
 | Fakülte / bölüm | `POST faculties`, `PUT faculties/{id}`, `POST departments`, `PUT departments/{id}` | Admin |
-| Admin paneli | `GET admin/dashboard`, `GET admin/audit-logs` (tarih, kategori, işlem, tablo, kullanıcı, öğrenciye göre filtre), `GET admin/audit-logs/{id}` | Admin |
+| Admin paneli | `GET admin/dashboard`, `GET admin/audit-logs` (tarih, kategori, işlem, tablo, kullanıcı, öğrenciye göre filtre), `GET admin/audit-logs/{id}`, `GET admin/audit-logs/export` | Admin |
+| Çöp kutusu | `GET trash?type=Student\|Advisor`, `POST trash/students/{id}`, `POST trash/students/{id}/restore`, `POST trash/advisors/{id}`, `POST trash/advisors/{id}/restore` | Admin |
 
 ## Yerel Geliştirme (Docker'sız)
 Veritabanı ve Mailpit Docker'da, API doğrudan bilgisayarda çalışır. Ayarlar **user-secrets** ile verilir
@@ -183,7 +185,7 @@ frontend/
   src/app          Tema, sayfa yolları, ana yerleşim (rol bazlı menü)
   src/auth         Oturum yönetimi, sayfa korumaları (giriş / rol)
   src/components   Ortak bileşenler (form alanları, hata kutuları, durum etiketleri...)
-  src/features     Ekranlar (auth, registration, students, notes, me, advisors, imports, users, organization, admin)
+  src/features     Ekranlar (auth, registration, students, notes, me, advisors, imports, users, organization, admin, trash)
   src/lib          Doğrulama kuralları (backend ile aynı), biçimlendirme, Türkçe etiketler
   vercel.json      Canlı (Vercel) ayarları: güvenlik başlıkları, yönlendirmeler, önbellek
   middleware.ts    Canlıda /api isteklerini Render'a ileten ara kod (gizli anahtar + kullanıcı IP'si)

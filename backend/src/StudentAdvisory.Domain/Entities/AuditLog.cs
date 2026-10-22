@@ -18,6 +18,8 @@ public static class AuditActions
     public const string Created = "Created";
     public const string Updated = "Updated";
     public const string Deleted = "Deleted";
+    public const string MovedToTrash = "MovedToTrash";
+    public const string RestoredFromTrash = "RestoredFromTrash";
 
     public const string LoginSucceeded = "LoginSucceeded";
     public const string LoginFailed = "LoginFailed";
@@ -36,6 +38,17 @@ public static class AuditActions
     public const string NotesViewed = "NotesViewed";
     public const string StudentsExported = "StudentsExported";
     public const string RegistryRecordViewed = "RegistryRecordViewed";
+    public const string TrashViewed = "TrashViewed";
+    public const string AuditLogsExported = "AuditLogsExported";
+
+    /// <summary>Tüm işlem adları (arayüzdeki filtre listesi ve Türkçe karşılıkların eksiksizliği testi için).</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        Created, Updated, Deleted, MovedToTrash, RestoredFromTrash,
+        LoginSucceeded, LoginFailed, LockedOut, Logout, PasswordChanged, PasswordChangeFailed, PasswordResetRequested, PasswordReset,
+        EmailConfirmed, InvitationAccepted, SessionTheftSuspected, UnconfirmedRegistrationDeleted,
+        StudentViewed, NotesViewed, StudentsExported, RegistryRecordViewed, TrashViewed, AuditLogsExported,
+    ];
 }
 
 /// <summary>

@@ -1,12 +1,13 @@
 import CompareArrows from '@mui/icons-material/CompareArrowsOutlined'
+import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import PersonAddAlt from '@mui/icons-material/PersonAddAltOutlined'
 import { Alert, AlertTitle, Box, Button, Card, Grid, Link, Stack, Tab, Tabs, Typography } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
-import { studentsApi } from '../../api/endpoints'
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router'
+import { studentsApi, trashApi } from '../../api/endpoints'
 import { isApiError } from '../../api/http'
 import { queryKeys } from '../../api/queryKeys'
 import type { StudentDetailDto } from '../../api/types.gen'
@@ -20,21 +21,25 @@ import { ForbiddenPage, NotFoundPage } from '../../components/StatePages'
 import { AcademicStatusChip, RegistrationStatusChip } from '../../components/StatusChips'
 import { Roles } from '../../lib/labels'
 import { NotesPanel } from '../notes/NotesPanel'
+import { MoveToTrashDialog } from '../trash/MoveToTrashDialog'
 import { AdvisorHistoryPanel } from './AdvisorHistoryPanel'
 import { AcademicStatusDialog, ApproveDialog, AssignAdvisorDialog, RegistryMatchDialog, RejectDialog } from './StudentActionDialogs'
 import { ContactInfoCard, GuardiansCard, PersonalInfoCard, RegistrationInfoCard, SchoolInfoCard } from './StudentInfo'
 
-type DialogName = 'approve' | 'reject' | 'status' | 'advisor' | 'registry'
+type DialogName = 'approve' | 'reject' | 'status' | 'advisor' | 'registry' | 'trash'
 
 /**
  * Öğrenci detayı. Danışman yalnızca kendi öğrencisini açabilir (başkasınınkine backend 403 döner) ve TC'yi maskeli görür.
- * Öğrenci İşleri kaydı onaylar/reddeder, akademik durumu değiştirir, danışman atar/aktarır.
+ * Öğrenci İşleri kaydı onaylar/reddeder, akademik durumu değiştirir, danışman atar/aktarır. Admin kaydı çöp kutusuna taşıyabilir.
  */
 export default function StudentDetailPage() {
   const { studentId = '' } = useParams()
   const user = useCurrentUser()
   const staff = isStaff(user)
   const advisor = hasAnyRole(user, [Roles.Advisor])
+  const admin = hasAnyRole(user, [Roles.Admin])
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState<DialogName | null>(null)
 
@@ -102,6 +107,11 @@ export default function StudentDetailPage() {
               <Button variant="outlined" startIcon={<EditOutlined />} component={RouterLink} to={`/ogrenciler/${data.id}/duzenle`}>
                 Düzenle
               </Button>
+              {admin && (
+                <Button variant="outlined" color="error" startIcon={<DeleteOutlineOutlined />} onClick={() => setDialog('trash')}>
+                  Sil
+                </Button>
+              )}
             </>
           )
         }
@@ -172,6 +182,28 @@ export default function StudentDetailPage() {
       {dialog === 'status' && <AcademicStatusDialog student={data} open onClose={() => setDialog(null)} />}
       {dialog === 'advisor' && <AssignAdvisorDialog student={data} open onClose={() => setDialog(null)} />}
       {dialog === 'registry' && <RegistryMatchDialog student={data} open onClose={() => setDialog(null)} />}
+      {dialog === 'trash' && (
+        <MoveToTrashDialog
+          name={`${data.personal.firstName} ${data.personal.lastName}`}
+          description={
+            <>
+              Kayıt hiçbir ekranda görünmez, öğrencinin hesabı kapanır ve açık oturumları sonlanır.
+              {data.currentAdvisor && ` ${data.currentAdvisor.fullName} ile danışmanlık ilişkisi sona erer.`} Kayıt kalıcı olarak silinmez; Çöp
+              kutusu sayfasından geri alınabilir (danışman yeniden atanır).
+            </>
+          }
+          onSubmit={(reason) => trashApi.moveStudent(data.id, { reason, version: data.version })}
+          onReload={() => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.students.detail(data.id) })
+            setDialog(null)
+          }}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            queryClient.removeQueries({ queryKey: queryKeys.students.detail(data.id) })
+            void navigate('/ogrenciler')
+          }}
+        />
+      )}
     </>
   )
 }

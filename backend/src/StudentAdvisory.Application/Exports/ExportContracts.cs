@@ -31,6 +31,9 @@ public sealed class ExportOptions
 
     /// <summary>Tek seferde dışa aktarılabilecek en fazla satır (sunucuyu korumak için). Fazlası için filtre kullanılmalı.</summary>
     public int MaxRows { get; set; } = 5000;
+
+    /// <summary>Tek seferde dışa aktarılabilecek en fazla log kaydı.</summary>
+    public int MaxAuditLogRows { get; set; } = 20000;
 }
 
 /// <summary>Dışa aktarılan satır. KVKK: TC kimlik no ve veli bilgileri dışa aktarılmaz.</summary>

@@ -31,6 +31,25 @@ public sealed class AdminController(DashboardService dashboard, AuditLogService 
     public async Task<ActionResult<PagedResult<AuditLogDto>>> AuditLogs([FromQuery] AuditLogQuery query, CancellationToken cancellationToken) =>
         Ok(await auditLogs.ListAsync(query, cancellationToken));
 
+    /// <summary>
+    /// Log kayıtlarını listeyle aynı filtrelerle Excel olarak indirir (en yeni üstte, Türkçe alan adlarıyla).
+    /// Dışa aktarmanın kendisi de log'a yazılır.
+    /// </summary>
+    [HttpGet("audit-logs/export")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ExportAuditLogs([FromQuery] AuditLogQuery query, CancellationToken cancellationToken)
+    {
+        var result = await auditLogs.ExportAsync(query, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return this.Failure(result.Error!);
+        }
+
+        var file = result.Value;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
     [HttpGet("audit-logs/{id:long}")]
     [ProducesResponseType<AuditLogDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

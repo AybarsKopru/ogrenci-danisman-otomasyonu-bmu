@@ -3,7 +3,7 @@ using StudentAdvisory.Domain.Common;
 namespace StudentAdvisory.Domain.Entities;
 
 /// <summary>Danışman öğretim elemanı. Hesabı Admin açar; ofis ve görüşme saatlerini danışman kendisi günceller.</summary>
-public sealed class Advisor : Entity, IHasTimestamps
+public sealed class Advisor : TrashableEntity, IHasTimestamps
 {
     private Advisor()
     {

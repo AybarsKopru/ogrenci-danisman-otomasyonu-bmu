@@ -1,7 +1,7 @@
 # Güncel Durum ve Oturum Devri
 
 > Her çalışma oturumunun sonunda güncellenir. Yeni oturumda "nerede kalmıştık?" sorusunun cevabı buradadır.
-> Son güncelleme: 2026-10-11 (Aşama 7'nin kod kısmı bitti; sırada hesapların açılması ve canlı kurulum var)
+> Son güncelleme: 2026-10-22 (çöp kutusu + log ekranı canlıya alındı; site 2026-10-12'den beri canlıda, Aşama 7 kapanış belgeleri `docs/canli-kurulum` branch'inde bekliyor)
 
 ## Projenin amacı
 Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgilerini güncel olarak takip ettiği bir web platformu.
@@ -23,6 +23,7 @@ Okuldaki danışman hocaların, sorumlu oldukları öğrencilerin kayıt bilgile
 | Canlı öncesi inceleme | `feature/pre-deploy-hardening` | Baştan sona güvenlik incelemesi + 45 canlı saldırı denemesi. Düzeltilenler: Data Protection anahtarları veritabanında şifreli; 7 günde doğrulanmayan öz kayıtlar siliniyor (TC işgaline karşı); `App:PublicBaseUrl` yalnızca https; istek gövdesi en fazla 1 MB. 198 backend + 67 frontend testi |
 | Bağımlılıklar | #29 | GitHub Actions (checkout 7, setup-node/dotnet 6, upload-artifact 6), backend test paketleri, jsdom 30 |
 | 7 Deploy — kod | `feature/deploy` | Vercel ayarları + ara kod, API doğrudan erişim koruması, Brevo gönderici, `render.yaml`, yedek/anahtar betikleri, docs/CANLI.md |
+| Çöp kutusu + loglar | `feature/silme-ve-loglar` | Admin öğrenci/danışman siler (gerekçeli, geri alınabilir çöp kutusu; kalıcı silme yok, hesap kapanır); log ekranı Türkçe (`AuditLabels`) ve Excel'e aktarılır; .NET 10.0.13 güvenlik güncellemesi. 235 backend + 85 frontend + 39 uçtan uca test (MIMARI.md §6, §10) |
 
 Ek olarak GitHub'da `main` korumalı: yalnızca PR ile ve 6 yeşil kontrolle (backend, frontend, docker, gitleaks, trivy, zap) değişiklik girer.
 
