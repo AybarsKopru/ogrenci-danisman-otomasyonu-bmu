@@ -110,6 +110,13 @@ export interface AssignmentHistoryItemDto {
 export const AuditCategoryValues = ['DataChange', 'Security', 'DataAccess'] as const
 export type AuditCategory = (typeof AuditCategoryValues)[number]
 
+export interface AuditChangeDto {
+  field: string
+  label: string
+  oldValue: null | string
+  newValue: null | string
+}
+
 export interface AuditLogDto {
   id: number
   timestamp: string
@@ -125,6 +132,8 @@ export interface AuditLogDto {
   traceId: null | string
   oldValues: null | JsonElement
   newValues: null | JsonElement
+  recordLabel: null | string
+  changes: AuditChangeDto[]
 }
 
 export interface AuthResponse {
@@ -360,6 +369,11 @@ export interface LoginRequest {
   password: string
 }
 
+export interface MoveToTrashRequest {
+  reason: string
+  version: number
+}
+
 export interface NoteAuthorDto {
   advisorId: string
   fullName: string
@@ -423,6 +437,14 @@ export interface PagedResultOfNoteDto {
 
 export interface PagedResultOfStudentListItemDto {
   items: StudentListItemDto[]
+  page: number
+  pageSize: number
+  totalCount: number
+  totalPages?: number
+}
+
+export interface PagedResultOfTrashItemDto {
+  items: TrashItemDto[]
   page: number
   pageSize: number
   totalCount: number
@@ -613,6 +635,21 @@ export interface StudentStatisticsDto {
   incompleteContact: number
   registeredLast7Days: number
 }
+
+export interface TrashItemDto {
+  id: string
+  type: TrashItemType
+  fullName: string
+  email: string
+  detail: string
+  deletedAt: string
+  deletedByUserId: null | string
+  deletedByName: string
+  reason: string
+}
+
+export const TrashItemTypeValues = ['Student', 'Advisor'] as const
+export type TrashItemType = (typeof TrashItemTypeValues)[number]
 
 export interface UpdateAdvisorRequest {
   title: AcademicTitle

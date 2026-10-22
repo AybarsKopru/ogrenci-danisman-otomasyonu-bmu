@@ -34,7 +34,7 @@ public sealed partial class UnconfirmedRegistrationCleaner(
         var cutoff = timeProvider.GetUtcNow().AddDays(-retentionDays);
 
         var expired = await (
-                from student in db.Students
+                from student in db.Students.IgnoreQueryFilters() // çöp kutusundakiler de: doğrulanmamış kayıt süresiz kalmasın
                 join user in db.Users on student.UserId equals user.Id
                 where !user.EmailConfirmed
                     && user.PasswordHash != null
@@ -53,7 +53,7 @@ public sealed partial class UnconfirmedRegistrationCleaner(
             // Her kayıt ayrı işlemde silinir: biri hata verirse diğerleri etkilenmez
             try
             {
-                var student = await db.Students.Include(s => s.Guardians).SingleAsync(s => s.Id == registration.StudentId, cancellationToken);
+                var student = await db.Students.IgnoreQueryFilters().Include(s => s.Guardians).SingleAsync(s => s.Id == registration.StudentId, cancellationToken);
                 var user = await userManager.FindByIdAsync(registration.UserId.ToString());
                 if (user is null)
                 {

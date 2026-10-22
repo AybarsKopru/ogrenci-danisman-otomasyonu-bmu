@@ -190,6 +190,63 @@ public class AuditTrailTests(ApiFactory factory)
         Assert.Equal(Roles.SchoolOfficial, roleLog.NewValues!.Value.GetProperty("Role").GetString());
     }
 
+    [Fact]
+    public async Task Logs_AreShownInTurkish_WithRecordNameAndReadableValues()
+    {
+        var (_, student) = await factory.Data.CreateStudentAsync(firstName: "Ayşe", lastName: "Yılmaz");
+        var official = await factory.CreateUserAsync(Roles.SchoolOfficial);
+        using var officialClient = await factory.CreateClientForAsync(official);
+        var detail = await TestData.GetStudentAsync(student.Id, officialClient);
+        using var changed = await officialClient.PutJsonAsync(
+            $"/api/v1/students/{student.Id}/academic-status", new ChangeAcademicStatusRequest(AcademicStatus.Frozen, detail.Version));
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var log = Assert.Single(await GetLogsAsync($"subjectStudentId={student.Id}&tableName=Students&action={AuditActions.Updated}"));
+
+        Assert.Equal($"Ayşe Yılmaz ({student.StudentNumber})", log.RecordLabel);
+        var change = Assert.Single(log.Changes);
+        Assert.Equal(new AuditChangeDto("AcademicStatus", "Akademik durum", "Aktif", "Kayıt dondurdu"), change);
+
+        // Kimlik alanlarında kimlik yerine ad gösterilir (bölüm adı, kullanıcı adı)
+        var created = Assert.Single(await GetLogsAsync($"subjectStudentId={student.Id}&tableName=Students&action={AuditActions.Created}"));
+        Assert.Contains(created.Changes, c => c.Label == "Bölüm" && c.NewValue!.StartsWith("Test Bölümü", StringComparison.Ordinal));
+        Assert.Contains(created.Changes, c => c.Label == "Sınıf" && c.NewValue == "2. sınıf");
+        Assert.Contains(created.Changes, c => c.Label == "Doğum tarihi" && c.NewValue == "20.05.2005");
+    }
+
+    [Fact]
+    public async Task AuditLogs_CanBeExportedToExcel_AndTheExportIsLogged()
+    {
+        var (_, student) = await factory.Data.CreateStudentAsync(firstName: "Excel", lastName: "Deneme");
+        var admin = await factory.CreateUserAsync(Roles.Admin);
+        using var adminClient = await factory.CreateClientForAsync(admin);
+
+        using var response = await adminClient.GetAsync(new Uri($"/api/v1/admin/audit-logs/export?subjectStudentId={student.Id}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType?.MediaType);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(await response.Content.ReadAsStreamAsync());
+        var cells = workbook.Worksheet(1).CellsUsed().Select(c => c.GetString()).ToList();
+        Assert.Contains("Öğrenciler", cells);
+        Assert.Contains("Oluşturuldu", cells);
+        Assert.Contains(cells, c => c.StartsWith("Excel Deneme", StringComparison.Ordinal));
+        Assert.Contains(cells, c => c.Contains("KVKK", StringComparison.Ordinal));
+        Assert.Contains(cells, c => c.StartsWith("Filtre: İlgili öğrenci: Excel Deneme", StringComparison.Ordinal));
+
+        var exportLog = Assert.Single(await GetLogsAsync($"action={AuditActions.AuditLogsExported}&userId={admin.Id}"));
+        Assert.Equal(AuditCategory.DataAccess, exportLog.Category);
+        Assert.Contains(exportLog.Changes, c => c.Label == "Dosya biçimi" && c.NewValue == "Excel");
+    }
+
+    [Fact]
+    public void EveryAuditAction_HasATurkishLabel()
+    {
+        foreach (var action in AuditActions.All)
+        {
+            Assert.NotEqual(action, AuditLabels.Action(action));
+        }
+    }
+
     [Theory]
     [InlineData(Roles.SchoolOfficial)]
     [InlineData(Roles.Advisor)]
@@ -199,9 +256,11 @@ public class AuditTrailTests(ApiFactory factory)
 
         using var logs = await client.GetAsync(new Uri("/api/v1/admin/audit-logs", UriKind.Relative));
         using var dashboard = await client.GetAsync(new Uri("/api/v1/admin/dashboard", UriKind.Relative));
+        using var export = await client.GetAsync(new Uri("/api/v1/admin/audit-logs/export", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Forbidden, logs.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, dashboard.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, export.StatusCode);
     }
 
     private async Task<IReadOnlyList<AuditLogDto>> GetLogsAsync(string query)

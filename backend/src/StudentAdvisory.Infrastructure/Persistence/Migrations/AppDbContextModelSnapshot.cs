@@ -18,7 +18,7 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("Npgsql:CollationDefinition:turkish", "tr-TR,tr-TR,icu,True")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -178,8 +178,21 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<bool?>("AccountWasActive")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeletionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("DepartmentId")
                         .HasColumnType("uuid");
@@ -237,6 +250,10 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedAt");
+
+                    b.HasIndex("DeletedByUserId");
+
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("Email")
@@ -250,7 +267,10 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("Advisors");
+                    b.ToTable("Advisors", t =>
+                        {
+                            t.HasCheckConstraint("CK_Advisors_Trash", "(\"DeletedAt\" IS NULL AND \"DeletedByUserId\" IS NULL AND \"DeletionReason\" IS NULL AND \"AccountWasActive\" IS NULL) OR (\"DeletedAt\" IS NOT NULL AND \"DeletionReason\" IS NOT NULL AND \"AccountWasActive\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("StudentAdvisory.Domain.Entities.AdvisorAssignment", b =>
@@ -482,6 +502,9 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<bool?>("AccountWasActive")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("AddressLine")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -502,6 +525,16 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeletionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("DepartmentId")
                         .HasColumnType("uuid");
@@ -610,6 +643,10 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedAt");
+
+                    b.HasIndex("DeletedByUserId");
+
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("Email")
@@ -640,6 +677,8 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Students_ClassYear", "\"ClassYear\" BETWEEN 0 AND 7");
 
                             t.HasCheckConstraint("CK_Students_RejectionReason", "\"RegistrationStatus\" <> 'Rejected' OR \"RejectionReason\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Students_Trash", "(\"DeletedAt\" IS NULL AND \"DeletedByUserId\" IS NULL AND \"DeletionReason\" IS NULL AND \"AccountWasActive\" IS NULL) OR (\"DeletedAt\" IS NOT NULL AND \"DeletionReason\" IS NOT NULL AND \"AccountWasActive\" IS NOT NULL)");
                         });
                 });
 
@@ -1028,6 +1067,11 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("StudentAdvisory.Domain.Entities.Advisor", b =>
                 {
+                    b.HasOne("StudentAdvisory.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("StudentAdvisory.Domain.Entities.Department", "Department")
                         .WithMany()
                         .HasForeignKey("DepartmentId")
@@ -1100,6 +1144,11 @@ namespace StudentAdvisory.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("StudentAdvisory.Domain.Entities.Student", b =>
                 {
+                    b.HasOne("StudentAdvisory.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("StudentAdvisory.Domain.Entities.Department", "Department")
                         .WithMany()
                         .HasForeignKey("DepartmentId")

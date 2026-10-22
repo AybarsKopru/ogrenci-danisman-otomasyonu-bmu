@@ -21,7 +21,7 @@ public sealed class AdvisorService(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var advisors = db.Advisors.AsNoTracking();
+        var advisors = db.Advisors.AsNoTracking().Where(a => a.DeletedAt == null);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var pattern = LikePattern.Contains(SearchText.Fold(query.Search));
@@ -68,7 +68,7 @@ public sealed class AdvisorService(
     {
         var advisor = await db.Advisors.AsNoTracking()
             .Include(a => a.Department!).ThenInclude(d => d.Faculty)
-            .SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+            .SingleOrDefaultAsync(a => a.Id == id && a.DeletedAt == null, cancellationToken);
         if (advisor is null)
         {
             return AdvisorErrors.NotFound;
@@ -122,7 +122,7 @@ public sealed class AdvisorService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.Id == id && a.DeletedAt == null, cancellationToken);
         if (advisor is null)
         {
             return AdvisorErrors.NotFound;
@@ -157,7 +157,7 @@ public sealed class AdvisorService(
         ArgumentNullException.ThrowIfNull(request);
 
         var userId = currentUser.RequiredUserId;
-        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.UserId == userId, cancellationToken);
+        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.UserId == userId && a.DeletedAt == null, cancellationToken);
         if (advisor is null)
         {
             return AdvisorErrors.ProfileNotFound;
@@ -177,7 +177,7 @@ public sealed class AdvisorService(
     private async Task<Guid?> GetMyAdvisorIdAsync(CancellationToken cancellationToken)
     {
         var userId = currentUser.RequiredUserId;
-        var ids = await db.Advisors.Where(a => a.UserId == userId).Select(a => a.Id).Take(1).ToListAsync(cancellationToken);
+        var ids = await db.Advisors.Where(a => a.UserId == userId && a.DeletedAt == null).Select(a => a.Id).Take(1).ToListAsync(cancellationToken);
         return ids.Count == 0 ? null : ids[0];
     }
 

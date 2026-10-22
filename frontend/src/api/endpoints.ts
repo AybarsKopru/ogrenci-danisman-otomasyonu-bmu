@@ -51,6 +51,11 @@ export interface AuditLogFilter extends Paging {
   subjectStudentId?: string
 }
 
+export interface TrashFilter extends Paging {
+  type: T.TrashItemType
+  search?: string
+}
+
 export interface ImportRowFilter extends Paging {
   action?: T.ImportRowAction
   outcome?: T.ImportRowOutcome
@@ -162,4 +167,17 @@ export const adminApi = {
   dashboard: () => request<T.DashboardDto>('GET', '/admin/dashboard'),
   auditLogs: (filter: AuditLogFilter) => request<T.PagedResultOfAuditLogDto>('GET', '/admin/audit-logs', { query: { ...filter } }),
   auditLog: (logId: number) => request<T.AuditLogDto>('GET', `/admin/audit-logs/${logId}`),
+  exportAuditLogs: (filter: AuditLogFilter) =>
+    download('/admin/audit-logs/export', { ...filter, page: undefined, pageSize: undefined }, 'log-kayitlari.xlsx'),
+}
+
+/** Öğrenci/danışman silme (yalnızca Admin): kayıt çöp kutusuna taşınır, geri alınabilir. */
+export const trashApi = {
+  list: (filter: TrashFilter) => request<T.PagedResultOfTrashItemDto>('GET', '/trash', { query: { ...filter } }),
+  moveStudent: (studentId: string, body: T.MoveToTrashRequest) =>
+    request<void>('POST', `/trash/students/${id(studentId)}`, { body }),
+  restoreStudent: (studentId: string) => request<void>('POST', `/trash/students/${id(studentId)}/restore`),
+  moveAdvisor: (advisorId: string, body: T.MoveToTrashRequest) =>
+    request<void>('POST', `/trash/advisors/${id(advisorId)}`, { body }),
+  restoreAdvisor: (advisorId: string) => request<void>('POST', `/trash/advisors/${id(advisorId)}/restore`),
 }

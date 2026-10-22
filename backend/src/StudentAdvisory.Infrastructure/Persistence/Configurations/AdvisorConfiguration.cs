@@ -25,5 +25,9 @@ public sealed class AdvisorConfiguration : IEntityTypeConfiguration<Advisor>
         builder.HasIndex(a => a.SearchText).HasMethod("gin").HasOperators("gin_trgm_ops");
 
         builder.Ignore(a => a.FullName);
+
+        // Danışmanda genel sorgu filtresi yok: atama geçmişi ve notlar silinmiş danışmana bağlı kalmalı
+        // (filtre bu satırları sessizce gizlerdi). Listeler ve atama kontrolleri DeletedAt'ı açıkça filtreler.
+        builder.ConfigureTrash("Advisors");
     }
 }

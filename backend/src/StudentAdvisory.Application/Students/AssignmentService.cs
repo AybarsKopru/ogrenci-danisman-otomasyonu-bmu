@@ -83,6 +83,7 @@ public sealed class AssignmentService(
                 a.Advisor.FirstName,
                 a.Advisor.LastName,
                 a.Advisor.Email,
+                AdvisorDeleted = a.Advisor.DeletedAt != null,
                 a.StartedAt,
                 a.EndedAt,
                 a.Reason,
@@ -95,7 +96,10 @@ public sealed class AssignmentService(
         return rows
             .Select(r => new AssignmentHistoryItemDto(
                 r.Id,
-                new AdvisorRef(r.AdvisorId, $"{r.Title.ToDisplayName()} {r.FirstName} {r.LastName}", r.Email),
+                new AdvisorRef(
+                    r.AdvisorId,
+                    $"{r.Title.ToDisplayName()} {r.FirstName} {r.LastName}" + (r.AdvisorDeleted ? " (silindi)" : string.Empty),
+                    r.Email),
                 r.StartedAt,
                 r.EndedAt,
                 r.Reason,
@@ -107,7 +111,7 @@ public sealed class AssignmentService(
     /// <summary>Danışman var mı ve hesabı aktif mi?</summary>
     internal async Task<Result<Advisor>> LoadAssignableAdvisorAsync(Guid advisorId, CancellationToken cancellationToken)
     {
-        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.Id == advisorId, cancellationToken);
+        var advisor = await db.Advisors.SingleOrDefaultAsync(a => a.Id == advisorId && a.DeletedAt == null, cancellationToken);
         if (advisor is null)
         {
             return AssignmentErrors.AdvisorNotFound;

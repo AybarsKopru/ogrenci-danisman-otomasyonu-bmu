@@ -2,6 +2,7 @@ import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import BadgeOutlined from '@mui/icons-material/BadgeOutlined'
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined'
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
+import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import ManageAccountsOutlined from '@mui/icons-material/ManageAccountsOutlined'
 import PersonOutlined from '@mui/icons-material/PersonOutlined'
@@ -39,6 +40,7 @@ const definitions: NavDefinition[] = [
   { to: '/kullanicilar', label: 'Kullanıcılar', icon: ManageAccountsOutlined, roles: [Roles.Admin] },
   { to: '/fakulteler', label: 'Fakülte ve bölümler', icon: AccountTreeOutlined, roles: [Roles.Admin] },
   { to: '/loglar', label: 'Log kayıtları', icon: HistoryOutlined, roles: [Roles.Admin] },
+  { to: '/cop-kutusu', label: 'Çöp kutusu', icon: DeleteOutlineOutlined, roles: [Roles.Admin] },
   { to: '/profilim', label: 'Profilim', icon: BadgeOutlined, roles: [Roles.Advisor] },
   { to: '/bilgilerim', label: 'Bilgilerim', icon: PersonOutlined, roles: [Roles.Student] },
 ]

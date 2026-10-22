@@ -144,7 +144,14 @@ public sealed class NoteService(IAppDbContext db, ICurrentUser currentUser, IAud
         note.MeetingDate,
         note.Subject,
         note.Content,
-        new NoteAuthorDto(note.AuthorAdvisorId, note.AuthorAdvisor?.FullName ?? "Bilinmeyen danışman"),
+        new NoteAuthorDto(
+            note.AuthorAdvisorId,
+            note.AuthorAdvisor switch
+            {
+                null => "Bilinmeyen danışman",
+                { IsDeleted: true } => "Silinmiş danışman",
+                var author => author.FullName,
+            }),
         note.AuthorAdvisorId == currentAdvisorId,
         note.CreatedAt,
         note.UpdatedAt,

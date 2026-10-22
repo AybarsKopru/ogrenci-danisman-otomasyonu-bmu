@@ -16,12 +16,12 @@ internal static class StudentRules
         CancellationToken cancellationToken)
     {
         var nationalIdHash = nationalIdIndex.Compute(nationalId);
-        if (await db.Students.AnyAsync(s => s.NationalIdHash == nationalIdHash && s.Id != excludeStudentId, cancellationToken))
+        if (await db.Students.IgnoreQueryFilters().AnyAsync(s => s.NationalIdHash == nationalIdHash && s.Id != excludeStudentId, cancellationToken))
         {
             return StudentErrors.DuplicateNationalId;
         }
 
-        if (await db.Students.AnyAsync(s => s.StudentNumber == studentNumber && s.Id != excludeStudentId, cancellationToken))
+        if (await db.Students.IgnoreQueryFilters().AnyAsync(s => s.StudentNumber == studentNumber && s.Id != excludeStudentId, cancellationToken))
         {
             return StudentErrors.DuplicateStudentNumber;
         }

@@ -49,6 +49,7 @@ internal static class AuditPolicy
         nameof(ApplicationUser.PhoneNumberConfirmed),
         nameof(ApplicationUser.TwoFactorEnabled),
         nameof(StudentImport.ProcessedRows), // aktarım sırasında her satırda değişir
+        nameof(TrashableEntity.AccountWasActive), // teknik: geri alınca hesabın açılıp açılmayacağı (hesap değişikliği ayrıca loglanır)
     };
 
     public static bool IsAudited(Type type) => AuditedTypes.Contains(type);

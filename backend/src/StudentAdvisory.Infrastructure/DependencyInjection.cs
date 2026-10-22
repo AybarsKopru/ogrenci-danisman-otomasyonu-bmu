@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using StudentAdvisory.Application.Admin;
 using StudentAdvisory.Application.Auth;
 using StudentAdvisory.Application.Common;
 using StudentAdvisory.Application.Exports;
@@ -129,6 +130,7 @@ public static class DependencyInjection
 
         // --- Dışa aktarma (Excel / PDF) ---
         services.AddSingleton<IStudentExportRenderer, StudentExportRenderer>();
+        services.AddSingleton<IAuditLogExportRenderer, AuditLogExportRenderer>();
 
         services.AddScoped<DatabaseInitializer>();
         return services;

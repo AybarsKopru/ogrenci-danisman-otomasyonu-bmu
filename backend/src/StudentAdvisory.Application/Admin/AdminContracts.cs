@@ -80,7 +80,22 @@ public sealed record AuditLogDto(
     string? IpAddress,
     string? TraceId,
     JsonElement? OldValues,
-    JsonElement? NewValues);
+    JsonElement? NewValues,
+    string? RecordLabel,
+    IReadOnlyList<AuditChangeDto> Changes);
+
+/// <summary>Log kayıtlarını Excel'e aktarma: listeyle aynı filtreler (sayfa bilgisi kullanılmaz).</summary>
+public sealed record AuditLogExportDocument(
+    string GeneratedBy,
+    DateTimeOffset GeneratedAt,
+    IReadOnlyList<string> FilterSummary,
+    IReadOnlyList<AuditLogDto> Rows);
+
+/// <summary>Log kayıtlarının Excel dosyasını üretir (Infrastructure: ClosedXML).</summary>
+public interface IAuditLogExportRenderer
+{
+    byte[] RenderExcel(AuditLogExportDocument document);
+}
 
 public sealed class AuditLogQueryValidator : AbstractValidator<AuditLogQuery>
 {
@@ -102,4 +117,8 @@ public sealed class AuditLogQueryValidator : AbstractValidator<AuditLogQuery>
 public static class AdminErrors
 {
     public static readonly Error AuditLogNotFound = Error.NotFound("audit_log.not_found", "Log kaydı bulunamadı.");
+
+    public static Error TooManyAuditLogs(int count, int max) => Error.Validation(
+        "export.too_many_rows",
+        $"Seçilen filtrelerle {count} log kaydı bulundu; tek seferde en fazla {max} kayıt dışa aktarılabilir. Lütfen tarih aralığını daraltın.");
 }

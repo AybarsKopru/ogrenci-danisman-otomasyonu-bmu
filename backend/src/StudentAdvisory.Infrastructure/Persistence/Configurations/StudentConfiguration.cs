@@ -59,6 +59,11 @@ public sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
 
         builder.Ignore(s => s.FullName);
         builder.Ignore(s => s.IsApproved);
+
+        // Çöp kutusundaki öğrenciler hiçbir ekranda, listede, dışa aktarmada veya istatistikte görünmez.
+        // Yalnızca çöp kutusu ekranı ve tekrar kayıt kontrolleri IgnoreQueryFilters ile görür.
+        builder.ConfigureTrash("Students");
+        builder.HasQueryFilter(s => s.DeletedAt == null);
     }
 }
 

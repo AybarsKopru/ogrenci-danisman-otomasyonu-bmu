@@ -7,7 +7,7 @@ namespace StudentAdvisory.Domain.Entities;
 /// tarafından onaylanır. Onaydan sonra kimlik ve okul bilgileri öğrenci için kilitlenir; iletişim, adres
 /// ve veli bilgilerini öğrenci her zaman güncelleyebilir.
 /// </summary>
-public sealed class Student : Entity, IHasTimestamps
+public sealed class Student : TrashableEntity, IHasTimestamps
 {
     public const int MaxGuardians = 4;
     public const int MaxClassYear = 7;
